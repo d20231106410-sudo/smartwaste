@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "333521048899",
+    "project_id": "smartwaste-b515b",
+    "storage_bucket": "smartwaste-b515b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:333521048899:android:b9bd780ce8bd15ed3c0bf6",
+        "android_client_info": {
+          "package_name": "com.smartwaste.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyACREkgcLE6cUVGraYMgOTxmyi6QrJbBws"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
