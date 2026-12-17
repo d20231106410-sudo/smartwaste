@@ -7,6 +7,7 @@ import 'community_alert.dart';
 import 'history_screen.dart';
 import 'personal_insight.dart';
 import 'disposal_finder.dart';
+import '../widgets/category_video.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -19,6 +20,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   static const Color green = Color(0xFF07875B);
 
+  static const String bulkyVideo = 'https://youtube.com/shorts/7gW8JrWKHwo?feature=share';
+  static const String ewasteVideo = 'https://youtube.com/shorts/W7vCUV0mEoY?feature=share';
+  static const String domesticVideo = 'https://youtube.com/shorts/6cXYZOD8pSw?feature=share';
+  static const String recyclableVideo = 'https://youtube.com/shorts/oJ6qseOWEW8?feature=share';
   final ImagePicker _picker = ImagePicker();
   bool _openingCamera = false;
 
@@ -406,6 +411,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       'Bulky Waste',
                       'Large, oversized household or commercial items that are too big or heavy to fit into standard garbage bins or collection systems. Example: old furniture, sofas, mattresses, wardrobes, refrigerators, washing machines, and large wooden cabinets.',
                       Icons.weekend_outlined,
+                      bulkyVideo,
+                      const Color(0xFFD97706),
                     ),
                   ),
                   _categoryTile(
@@ -418,6 +425,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       'E-Waste',
                       'Discarded electronic devices, components, or accessories that owners no longer want, need, or use. Example: mobile phones, laptops, computers, televisions, printers, keyboards, chargers, batteries, and other electronic equipment.',
                       Icons.devices_outlined,
+                      ewasteVideo,
+                      const Color(0xFF7C3AED),
                     ),
                   ),
                   _categoryTile(
@@ -430,6 +439,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       'Domestic Waste',
                       'Everyday household waste discarded from residential properties as a result of daily human and household activities. Example: food scraps, fruit and vegetable peels, leftover food, used tissues, plastic packaging, disposable diapers, and other non-recyclable household waste.',
                       Icons.delete_outline,
+                      domesticVideo,
+                      green,
                     ),
                   ),
                   _categoryTile(
@@ -442,6 +453,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       'Recyclable Waste',
                       'Materials that can be processed into new products or raw materials instead of being thrown into a landfill. Example: plastic bottles, glass containers, aluminium cans, paper, cardboard boxes, and metal items.',
                       Icons.recycling,
+                      recyclableVideo,
+                      const Color(0xFF059669),
                     ),
                   ),
                 ],
@@ -534,42 +547,58 @@ class _HomeScreenState extends State<HomeScreen> {
     String title,
     String description,
     IconData icon,
+    String videoUrl,
+    Color color,
   ) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true, 
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: const Color(0xFF07875B), size: 28),
-                const SizedBox(width: 12),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: color, size: 28),
+                  const SizedBox(width: 12),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              description,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Colors.black87,
-                height: 1.5,
+                ],
               ),
-            ),
-            const SizedBox(height: 20),
-          ],
+              const SizedBox(height: 14),
+              Text(
+                description,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: Colors.black87,
+                  height: 1.5,
+                ),
+              ),
+
+              if (videoUrl.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                const Text(
+                  'Watch & Learn',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                CategoryVideo(videoUrl: videoUrl, color: color),
+              ],
+
+              const SizedBox(height: 20),
+            ],
+          ),
         ),
       ),
     );

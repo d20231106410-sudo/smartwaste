@@ -7,60 +7,84 @@ class PersonalInsightScreen extends StatelessWidget {
 
   static const Color green = Color(0xFF07875B);
 
-  // Smart tips per category
-  static const Map<String, List<String>> _categoryTips = {
-    'Recyclable': [
-      'Rinse containers before recycling — dirty items are often rejected at facilities.',
-      'Flatten cardboard boxes to save space in recycling bins.',
-      'Remove plastic caps from bottles before recycling glass.',
-      'Avoid putting plastic bags in recycling bins — bring them to supermarket drop-off points instead.',
-      'Check the recycling symbol (♻) number on plastic — only 1 and 2 are widely accepted.',
-    ],
-    'Domestic': [
-      'Separate food waste from general waste — it can be composted!',
-      'Use reusable bags and containers to reduce domestic waste.',
-      'Food scraps like vegetable peels can go into a compost bin.',
-      'Buy in bulk to reduce packaging waste from domestic items.',
-      'Consider a home compost bin — it reduces waste and creates free fertiliser.',
-    ],
-    'Bulky': [
-      'Before disposal, check if bulky items can be donated to charity.',
-      'Some furniture can be repaired and resold — check local upcycling groups.',
-      'Contact your local council for scheduled bulky waste collection days.',
-      'Disassemble large items to make transportation to disposal sites easier.',
-      'Old mattresses can be recycled — look for mattress recycling programmes near you.',
-    ],
-    'E-Waste': [
-      'Never throw e-waste in regular bins — it contains toxic materials like lead and mercury.',
-      'Many electronics stores accept old devices for safe recycling.',
-      'Remove personal data and factory reset devices before disposal.',
-      'Old phones can be donated to schools or NGOs — they don\'t need to be brand new.',
-      'Batteries from e-waste should be removed and disposed of separately.',
-    ],
+  // Content shown on each insight card and its detail page
+  static const Map<String, _CategoryInfo> _categoryInfo = {
+    'Recyclable': _CategoryInfo(
+      teaser: 'Want to turn them into something useful?',
+      icon: Icons.recycling,
+      color: Color(0xFF059669),
+      ideas: [
+        _Guide('Tin can pencil holder', [
+          'Wash and dry the can.',
+          'Check the rim. Do not use it if there are sharp edges.',
+          'Wrap it with paper or string and glue it in place.',
+        ]),
+        _Guide('Self-watering bottle planter', [
+          'Cut a plastic bottle in half. Ask an adult to help if needed.',
+          'Thread a strip of cloth through the neck as a wick.',
+          'Turn the top half upside down into the bottom half.',
+          'Add water to the bottom and soil with a plant to the top.',
+        ]),
+        _Guide('Cardboard drawer divider', [
+          'Measure your drawer.',
+          'Cut cardboard strips to fit.',
+          'Slot or glue the strips together.',
+        ]),
+      ],
+      disposal: _Guide('How to recycle', [
+        'Empty and rinse containers.',
+        'Flatten boxes and keep paper dry.',
+        'Send them to a recycling bin or centre.',
+      ]),
+    ),
+    'Domestic': _CategoryInfo(
+      teaser: 'Some food scraps can become compost.',
+      icon: Icons.delete_outline,
+      color: Color(0xFF07875B),
+      ideas: [
+        _Guide('Simple compost bin', [
+          'Make air holes in a lidded container.',
+          'Add fruit and vegetable scraps with dry leaves or paper.',
+          'Do not add meat, oil, dairy or diapers.',
+          'Mix about once a week and keep it slightly damp.',
+        ]),
+      ],
+      disposal: _Guide('How to dispose', [
+        'Drain wet waste.',
+        'Tie the bag tightly.',
+        'Put it in a covered general waste bin.',
+      ]),
+    ),
+    'Bulky': _CategoryInfo(
+      teaser: 'Repair, reuse or donate before throwing away.',
+      icon: Icons.chair_outlined,
+      color: Color(0xFFD97706),
+      ideas: [
+        _Guide('Refresh an old chair', [
+          'Check that it is stable and free from mould or pests.',
+          'Tighten loose screws.',
+          'Sand lightly and repaint in a ventilated area.',
+        ]),
+      ],
+      disposal: _Guide('How to dispose', [
+        'Donate it if it is still usable.',
+        'Otherwise, contact your local council for bulky waste collection.',
+        'Do not leave it by the roadside without arrangement.',
+      ]),
+    ),
+    'E-Waste': _CategoryInfo(
+      teaser: 'Handle with care. See how to dispose safely.',
+      icon: Icons.devices_outlined,
+      color: Color(0xFF7C3AED),
+      hazardous: true,
+      disposal: _Guide('Safe disposal', [
+        'Do not throw it in a regular bin, burn it or take it apart.',
+        'Back up and erase personal data.',
+        'Keep swollen or damaged batteries away from heat and do not press them.',
+        'Donate working devices. Send broken ones to an e-waste collection point.',
+      ]),
+    ),
   };
-
-  // Build smart tips based on top category
-  static List<String> _buildTips(String? topCategory, int totalScans) {
-    final tips = <String>[];
-
-    // Category-specific tips (pick 2 from top category)
-    if (topCategory != null && _categoryTips.containsKey(topCategory)) {
-      final catTips = _categoryTips[topCategory]!;
-      tips.add(catTips[0]);
-      if (catTips.length > 1) tips.add(catTips[1]);
-    }
-
-    // General tip based on scan count
-    if (totalScans < 5) {
-      tips.add('Scan more waste items to unlock better insights about your waste habits!');
-    } else if (totalScans >= 20) {
-      tips.add('You\'re a power user! Try scanning all 4 waste categories to get a complete picture of your habits.');
-    } else {
-      tips.add('E-Waste needs special handling — use the Disposal Finder to locate the nearest drop-off point.');
-    }
-
-    return tips;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +140,7 @@ class PersonalInsightScreen extends StatelessWidget {
                   'E-Waste': 0,
                 };
                 final List<DateTime> scanDates = [];
+                final Map<String, DateTime> lastScans = {};
 
                 for (final doc in docs) {
                   final data = doc.data() as Map<String, dynamic>;
@@ -124,20 +149,27 @@ class PersonalInsightScreen extends StatelessWidget {
                     categoryCounts[cat] = categoryCounts[cat]! + 1;
                   }
                   final ts = data['timestamp'];
-                  if (ts != null && ts is Timestamp) {
-                    scanDates.add(ts.toDate());
+                  if (ts is Timestamp) {
+                    final date = ts.toDate();
+                    scanDates.add(date);
+                    final last = lastScans[cat];
+                    if (last == null || date.isAfter(last)) lastScans[cat] = date;
                   }
                 }
 
-                // Top category
-                String? topCategory;
-                int topCount = 0;
-                categoryCounts.forEach((cat, count) {
-                  if (count > topCount) {
-                    topCount = count;
-                    topCategory = cat;
-                  }
-                });
+                // Sort by most scanned, then most recent
+                final epoch = DateTime(1970);
+                final sorted = categoryCounts.entries
+                    .where((e) => e.value > 0)
+                    .toList()
+                  ..sort((a, b) {
+                    final byCount = b.value.compareTo(a.value);
+                    if (byCount != 0) return byCount;
+                    return (lastScans[b.key] ?? epoch)
+                        .compareTo(lastScans[a.key] ?? epoch);
+                  });
+                final String? topCategory =
+                    sorted.isEmpty ? null : sorted.first.key;
 
                 // Weekly scans (last 7 calendar days)
                 final now = DateTime.now();
@@ -160,38 +192,6 @@ class PersonalInsightScreen extends StatelessWidget {
                   final d = today.subtract(Duration(days: 6 - i));
                   return weekDayLetters[d.weekday - 1];
                 });
-
-                // Smart tips
-                final tips = _buildTips(topCategory, totalScans);
-
-                // Category display config
-                final categoryData = [
-                  {
-                    'label': 'Recyclable',
-                    'count': categoryCounts['Recyclable']!,
-                    'color': const Color(0xFF059669),
-                    'icon': Icons.recycling
-                  },
-                  {
-                    'label': 'Domestic',
-                    'count': categoryCounts['Domestic']!,
-                    'color': const Color(0xFF07875B),
-                    'icon': Icons.delete_outline
-                  },
-                  {
-                    'label': 'E-Waste',
-                    'count': categoryCounts['E-Waste']!,
-                    'color': const Color(0xFF7C3AED),
-                    'icon': Icons.devices_outlined
-                  },
-                  {
-                    'label': 'Bulky',
-                    'count': categoryCounts['Bulky']!,
-                    'color': const Color(0xFFD97706),
-                    'icon': Icons.chair_outlined
-                  },
-                ];
-
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -210,22 +210,11 @@ class PersonalInsightScreen extends StatelessWidget {
                       const SizedBox(height: 20),
 
                       // Weekly bar chart
-                      const Text(
-                        'Weekly Activity',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF20352B),
-                        ),
-                      ),
+                      _sectionTitle('Weekly Activity'),
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.grey.shade100),
-                        ),
+                        decoration: _boxStyle(),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -269,27 +258,17 @@ class PersonalInsightScreen extends StatelessWidget {
                       const SizedBox(height: 20),
 
                       // Category breakdown
-                      const Text(
-                        'Category Breakdown',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF20352B),
-                        ),
-                      ),
+                      _sectionTitle('Category Breakdown'),
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.grey.shade100),
-                        ),
+                        decoration: _boxStyle(),
                         child: Column(
-                          children: categoryData.map((cat) {
-                            final count = cat['count'] as int;
+                          children: _categoryInfo.entries.map((entry) {
+                            final info = entry.value;
+                            final count = categoryCounts[entry.key] ?? 0;
                             final pct = totalScans == 0 ? 0.0 : count / totalScans;
-                            final isTop = cat['label'] == topCategory;
+                            final isTop = entry.key == topCategory;
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 14),
                               child: Column(
@@ -297,17 +276,16 @@ class PersonalInsightScreen extends StatelessWidget {
                                 children: [
                                   Row(
                                     children: [
-                                      Icon(cat['icon'] as IconData,
-                                          color: cat['color'] as Color, size: 16),
+                                      Icon(info.icon, color: info.color, size: 16),
                                       const SizedBox(width: 8),
                                       Text(
-                                        cat['label'] as String,
+                                        entry.key,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w500,
                                           fontSize: 13,
                                         ),
                                       ),
-                                      if (isTop && count > 0) ...[
+                                      if (isTop) ...[
                                         const SizedBox(width: 6),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
@@ -342,8 +320,8 @@ class PersonalInsightScreen extends StatelessWidget {
                                     child: LinearProgressIndicator(
                                       value: pct,
                                       backgroundColor: Colors.grey.shade100,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                          cat['color'] as Color),
+                                      valueColor:
+                                          AlwaysStoppedAnimation<Color>(info.color),
                                       minHeight: 8,
                                     ),
                                   ),
@@ -355,70 +333,96 @@ class PersonalInsightScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 20),
 
-                      // Smart tips
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          const Text(
-                            'Smart Tips For You',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF20352B),
+                      // Clickable insights, most scanned first
+                      _sectionTitle('Your Insights'),
+                      const SizedBox(height: 12),
+                      ...sorted.map((entry) {
+                        final info = _categoryInfo[entry.key]!;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          color: const Color(0xFFE8F6EF),
+                          child: ListTile(
+                            leading: Icon(info.icon, color: info.color),
+                            title: Text(
+                                '${info.hazardous ? '⚠️ ' : ''}${entry.key}'),
+                            subtitle:
+                                Text('${entry.value} scan(s) · ${info.teaser}'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => _detailPage(entry.key, info),
+                              ),
                             ),
                           ),
-                          if (topCategory != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFDCF5E8),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Based on your $topCategory scans',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: Color(0xFF059669),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      ...tips.map((tip) => Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE8F6EF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.lightbulb_outline,
-                                    color: Color(0xFF07875B), size: 20),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    tip,
-                                    style: const TextStyle(
-                                      color: Color(0xFF285B45),
-                                      fontSize: 13,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )),
+                        );
+                      }),
                       const SizedBox(height: 20),
                     ],
                   ),
                 );
               },
             ),
+    );
+  }
+
+  // Page that opens when an insight card is tapped
+  Widget _detailPage(String category, _CategoryInfo info) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7FAF8),
+      appBar: AppBar(
+        title: Text(category),
+        backgroundColor: green,
+        foregroundColor: Colors.white,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (info.ideas.isNotEmpty) ...[
+            _sectionTitle('Try making this'),
+            const SizedBox(height: 8),
+            ...info.ideas.map((g) => _guideCard(g)),
+            const SizedBox(height: 16),
+          ],
+          // Hazardous categories show disposal steps already expanded
+          _guideCard(info.disposal, expanded: info.hazardous),
+        ],
+      ),
+    );
+  }
+
+  Widget _guideCard(_Guide guide, {bool expanded = false}) {
+    return Card(
+      child: ExpansionTile(
+        initiallyExpanded: expanded,
+        title: Text(guide.title),
+        children: [
+          for (var i = 0; i < guide.steps.length; i++)
+            ListTile(
+              leading: CircleAvatar(radius: 12, child: Text('${i + 1}')),
+              title: Text(guide.steps[i]),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.bold,
+        color: Color(0xFF20352B),
+      ),
+    );
+  }
+
+  BoxDecoration _boxStyle() {
+    return BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: Colors.grey.shade100),
     );
   }
 
@@ -455,4 +459,28 @@ class PersonalInsightScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Guide {
+  final String title;
+  final List<String> steps;
+  const _Guide(this.title, this.steps);
+}
+
+class _CategoryInfo {
+  final String teaser;
+  final IconData icon;
+  final Color color;
+  final bool hazardous;
+  final List<_Guide> ideas;
+  final _Guide disposal;
+
+  const _CategoryInfo({
+    required this.teaser,
+    required this.icon,
+    required this.color,
+    this.hazardous = false,
+    this.ideas = const [],
+    required this.disposal,
+  });
 }

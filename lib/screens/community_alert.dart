@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/calendar.dart';
+import '../services/favourite.dart';
 
 const String _collection = 'community_alerts';
 
@@ -141,10 +145,196 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
   bool _locating = true;
   String _locationError = '';
 
+  // Favourite 
+  final ValueNotifier<Set<String>> _favIds = ValueNotifier(<String>{});
+  final ValueNotifier<Set<String>> _favBusy = ValueNotifier(<String>{});
+  StreamSubscription<Set<String>>? _favSub;
+
   @override
   void initState() {
     super.initState();
     _getLocation();
+    _favSub = FavouriteService.instance
+        .favouriteIds()
+        .listen((ids) => _favIds.value = ids);
+  }
+
+  @override
+  void dispose() {
+    _favSub?.cancel();
+    _favIds.dispose();
+    _favBusy.dispose();
+    super.dispose();
+  }
+
+  // Permission Google Calendar
+
+  /// Dialog untuk first timer. Return true = Allow, false = Not now.
+  Future<bool> _askCalendarPermission() async {
+    final allow = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        icon: const Icon(Icons.event_available, color: green, size: 40),
+        title: const Text('Add to Google Calendar?'),
+        content: const Text(
+          'Allow SmartWaste to add your favourite events to your Google Calendar '
+          'so you get reminders 1 day and 1 hour before the event.\n\n'
+          'You can change this anytime using the calendar icon at the top.',
+          textAlign: TextAlign.center,
+        ),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+    return allow ?? false;
+  }
+
+  // Tanya user - kalau Allow, minta permission Google - simpan pilihan.
+  Future<bool> _setupCalendarPermission() async {
+    final allow = await _askCalendarPermission();
+    if (!allow) {
+      await FavouriteService.instance.setCalendarPref(false);
+      return false;
+    }
+    final granted = await CalendarService.instance.requestAccess();
+    await FavouriteService.instance.setCalendarPref(granted);
+    if (!granted) _snack('Google Calendar permission was not granted.');
+    return granted;
+  }
+
+  //
+  Future<void> _openCalendarSetting() async {
+    final current = await FavouriteService.instance.getCalendarPref();
+    if (!mounted) return;
+
+    if (current == true) {
+      final off = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Google Calendar sync is ON'),
+          content: const Text(
+              'New favourite events are added to your Google Calendar. Turn it off?'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Keep on')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Turn off',
+                    style: TextStyle(color: Colors.redAccent))),
+          ],
+        ),
+      );
+      if (off == true) {
+        await FavouriteService.instance.setCalendarPref(false);
+        _snack('Google Calendar sync turned off.');
+      }
+    } else {
+      final granted = await _setupCalendarPermission();
+      if (granted) _snack('Google Calendar sync turned on.');
+    }
+  }
+
+  Future<void> _toggleFavourite(CommunityAlerts a) async {
+    if (_favBusy.value.contains(a.id)) return;
+
+    final alreadyFav = _favIds.value.contains(a.id);
+    bool addToCalendar = false;
+
+    if (!alreadyFav) {
+      final pref = await FavouriteService.instance.getCalendarPref();
+      if (!mounted) return;
+      if (pref == null) {
+        // First timer → tanya permission
+        addToCalendar = await _setupCalendarPermission();
+        if (!mounted) return;
+      } else {
+        addToCalendar = pref;
+      }
+    }
+
+    _favBusy.value = {..._favBusy.value, a.id};
+
+    final result = await FavouriteService.instance.toggle(
+      alertId: a.id,
+      title: a.title,
+      description: a.description,
+      location: a.location,
+      organizer: a.organizer,
+      addToCalendar: addToCalendar,
+      start: a.startDate,
+      end: a.endDate,
+    );
+
+    if (!mounted) return;
+    _favBusy.value = {..._favBusy.value}..remove(a.id);
+
+    switch (result) {
+      case FavResult.added:
+        _snack('❤️ Added to favourites & Google Calendar');
+        break;
+      case FavResult.addedNoCalendar:
+        _snack(addToCalendar
+            ? '❤️ Added to favourites (could not add to Google Calendar)'
+            : '❤️ Added to favourites');
+        break;
+      case FavResult.removed:
+        _snack('Removed from favourites');
+        break;
+      case FavResult.notLoggedIn:
+        _snack('Please log in to save favourites.');
+        break;
+      case FavResult.error:
+        _snack('Something went wrong. Please try again.');
+        break;
+    }
+  }
+
+  // Butang fav
+  Widget _favButton(CommunityAlerts a, {double size = 24}) {
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: _favBusy,
+      builder: (_, busy, __) => ValueListenableBuilder<Set<String>>(
+        valueListenable: _favIds,
+        builder: (_, ids, __) {
+          if (busy.contains(a.id)) {
+            return SizedBox(
+              width: size + 16,
+              height: size + 16,
+              child: const Padding(
+                padding: EdgeInsets.all(10),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            );
+          }
+          final isFav = ids.contains(a.id);
+          return IconButton(
+            tooltip: isFav ? 'Remove from favourites' : 'Add to favourites',
+            iconSize: size,
+            onPressed: () => _toggleFavourite(a),
+            icon: Icon(
+              isFav ? Icons.favorite : Icons.favorite_border,
+              color: isFav ? Colors.redAccent : Colors.grey.shade500,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _getLocation() async {
@@ -182,8 +372,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
         1000;
   }
 
-  // Semua event Ongoing + Upcoming, susun dekat → jauh.
-  // Event tanpa koordinat diletak paling bawah.
+  // Semua event Ongoing + Upcoming, susun dekat - jauh.
   List<CommunityAlerts> _filter(List<CommunityAlerts> all) {
     final list = all.where((a) => a.status != 'Ended').toList();
 
@@ -204,17 +393,15 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
   }
 
   Future<void> _openGoogleMaps(CommunityAlerts a) async {
-    final q = a.hasCoords ? '${a.lat},${a.lng}' : Uri.encodeComponent(a.location);
-    final nav = Uri.parse('google.navigation:q=$q&mode=d');
-    final web = a.hasCoords
+    final Uri uri = a.hasCoords
         ? Uri.parse(
-            'https://www.google.com/maps/dir/?api=1&destination=$q&travelmode=driving')
-        : Uri.parse('https://www.google.com/maps/search/?api=1&query=$q');
+            'https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lng}&travelmode=driving')
+        : Uri.parse(
+            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(a.location)}');
+
     try {
-      if (await launchUrl(nav, mode: LaunchMode.externalApplication)) return;
-    } catch (_) {}
-    try {
-      await launchUrl(web, mode: LaunchMode.externalApplication);
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) _snack('Could not open Google Maps.');
     } catch (_) {
       _snack('Could not open Google Maps.');
     }
@@ -234,6 +421,11 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
         backgroundColor: green,
         foregroundColor: Colors.white,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_calendar_outlined),
+            onPressed: _openCalendarSetting,
+            tooltip: 'Google Calendar sync',
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _getLocation,
@@ -334,7 +526,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
     );
   }
 
-  // ---------- Card ----------
+  //  Card 
   Widget _buildCard(CommunityAlerts a) {
     final style = _catStyle(a.category);
     final status = a.status;
@@ -405,10 +597,14 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                         ],
                       ),
                     ),
-                    if (dist != null) ...[
-                      const SizedBox(width: 8),
-                      _distanceChip(dist),
-                    ],
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (dist != null) _distanceChip(dist),
+                        _favButton(a),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -474,7 +670,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
     );
   }
 
-  // ---------- Detail (See more) ----------
+  //  Detail 
   void _showDetails(CommunityAlerts a) {
     final style = _catStyle(a.category);
     final status = a.status;
@@ -531,6 +727,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                           ),
                         ),
                         if (dist != null) _distanceChip(dist),
+                        _favButton(a, size: 28),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -625,7 +822,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
     );
   }
 
-  // ---------- Small widgets ----------
+  // Small widgets 
   Widget _badge(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

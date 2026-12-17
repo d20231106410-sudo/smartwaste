@@ -229,7 +229,7 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
           child: Text(
             _dbError,
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade500),
+            style: TextStyle(color: const Color.fromARGB(255, 81, 79, 79)),
           ),
         ),
       );
