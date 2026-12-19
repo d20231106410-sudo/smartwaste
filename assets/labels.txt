@@ -1,4 +1,8 @@
 bulky
-domestic
 ewaste
-recyclable
+glass
+metal
+nonorganic
+organic
+paper
+plastic

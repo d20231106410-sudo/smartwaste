@@ -1,11 +1,12 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
-import 'package:image/image.dart' as img;
 import 'disposal_finder.dart';
+import 'xai.dart';
+import '../config/waste_categories.dart';
+import '../services/xai.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -28,6 +29,8 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
 
   Interpreter? _interpreter;
   List<String> _labels = [];
+  XaiService? _xai; // Explainable AI
+  ClassificationResult? _lastResult; // hasil scan terakhir
   late final Future<void> _modelReady;
 
   static const Color green = Color(0xFF07875B);
@@ -59,6 +62,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
           .where((e) => e.isNotEmpty)
           .toList();
 
+      _xai = XaiService(interpreter: _interpreter!, labels: _labels);
       debugPrint('Model loaded. Labels: $_labels');
     } catch (e) {
       debugPrint('Error loading model: $e');
@@ -94,14 +98,12 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     }
   }
 
-  // Real TFLite classification
   Future<void> _classifyImage(String imagePath) async {
     setState(() => _isClassifying = true);
 
-    // Tunggu model siap load dulu
     await _modelReady;
 
-    if (_interpreter == null || _labels.isEmpty) {
+    if (_interpreter == null || _labels.isEmpty || _xai == null) {
       if (mounted) setState(() => _isClassifying = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -112,68 +114,18 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     }
 
     try {
-      // 1. Resize image
-      final imageFile = File(imagePath);
-      final rawBytes = await imageFile.readAsBytes();
-      final decoded = img.decodeImage(rawBytes);
-      if (decoded == null) throw Exception('Cannot decode image');
+      // Klasifikasi guna XaiService 
+      final result = await _xai!.classify(imagePath);
+      _lastResult = result;
 
-      final resized = img.copyResize(decoded, width: 224, height: 224);
-
-      // 2. Convert image to float32 input tensor [1, 224, 224, 3]
-      final input = List.generate(
-        1,
-        (_) => List.generate(
-          224,
-          (y) => List.generate(
-            224,
-            (x) {
-              final pixel = resized.getPixel(x, y);
-              return [
-                pixel.r / 255.0,
-                pixel.g / 255.0,
-                pixel.b / 255.0,
-              ];
-            },
-          ),
-        ),
-      );
-
-      // 3. Prepare output tensor [1, num_classes]
-      final output = List.generate(
-        1,
-        (_) => List.filled(_labels.length, 0.0),
-      );
-
-      // 4. Run inference
-      _interpreter!.run(input, output);
-
-      // 5. Get highest confidence result
-      final scores = output[0];
-      double maxScore = 0.0;
-      int maxIndex = 0;
-      for (int i = 0; i < scores.length; i++) {
-        if (scores[i] > maxScore) {
-          maxScore = scores[i];
-          maxIndex = i;
-        }
-      }
-
-      final rawLabel = _labels[maxIndex];
-
-      // 6. Map model label → display label
-      final labelMap = {
-        'domestic': 'Domestic',
-        'recyclable': 'Recyclable',
-        'bulky': 'Bulky',
-        'ewaste': 'E-Waste',
-      };
-      final displayLabel = labelMap[rawLabel.toLowerCase()] ?? 'Domestic';
+      final displayLabel = result.topCategory.category.name; // contoh: Recyclable
+      final itemName = result.top.item.name; // contoh: Plastic
+      final maxScore = result.topCategory.score;
 
       debugPrint(
-        'Result: $displayLabel (${(maxScore * 100).toStringAsFixed(1)}%)',
+        'Result: $itemName -> $displayLabel (${(maxScore * 100).toStringAsFixed(1)}%)',
       );
-      await _saveScanToHistory(displayLabel);
+      await _saveScanToHistory(displayLabel, result.top.modelLabel);
       if (mounted) setState(() => _isClassifying = false);
       if (mounted) await _showResult(displayLabel, maxScore);
     } catch (e) {
@@ -189,7 +141,6 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     }
   }
 
-  // Fetch nearest facility from Firestore then show result
   Future<void> _showResult(String category, double confidence) async {
     Map<String, dynamic>? facilityData;
 
@@ -207,35 +158,9 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       debugPrint('Error fetching facility: $e');
     }
 
-    // Category styling
-    final Map<String, Map<String, dynamic>> categoryStyle = {
-      'Domestic': {
-        'icon': Icons.delete_outline,
-        'color': const Color(0xFF07875B),
-        'bg': const Color(0xFFE8F4EC),
-        'tip': 'Place in the general waste bin (black bin).',
-      },
-      'Recyclable': {
-        'icon': Icons.recycling,
-        'color': const Color(0xFF059669),
-        'bg': const Color(0xFFDCF5E8),
-        'tip': 'Clean and place in the blue recycling bin.',
-      },
-      'Bulky': {
-        'icon': Icons.weekend_outlined,
-        'color': const Color(0xFFD97706),
-        'bg': const Color(0xFFFFF0DB),
-        'tip': 'Schedule a bulky waste collection with your local council.',
-      },
-      'E-Waste': {
-        'icon': Icons.devices_outlined,
-        'color': const Color(0xFF7C3AED),
-        'bg': const Color(0xFFECE8FA),
-        'tip': 'Never throw in regular bins. Bring to e-waste collection point.',
-      },
-    };
-
-    final style = categoryStyle[category] ?? categoryStyle['Domestic']!;
+    final style = WasteCategories.byName(category).toStyle();
+    final item = _lastResult?.top.item;
+    final itemTip = item?.binTip ?? style['tip'] as String;
     final confidenceText = confidence > 0
         ? '${(confidence * 100).toStringAsFixed(1)}% confidence'
         : '';
@@ -308,13 +233,31 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                           ),
                         ),
                         Text(
-                          category,
+                          item != null ? item.name : category,
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
                             color: style['color'] as Color,
                           ),
                         ),
+                        if (item != null)
+                          Container(
+                            margin: const EdgeInsets.only(top: 2, bottom: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Category: $category',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: style['color'] as Color,
+                              ),
+                            ),
+                          ),
                         if (confidenceText.isNotEmpty)
                           Text(
                             confidenceText,
@@ -325,7 +268,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
                           ),
                         const SizedBox(height: 4),
                         Text(
-                          style['tip'] as String,
+                          itemTip,
                           style: const TextStyle(
                             fontSize: 12,
                             color: Colors.black54,
@@ -340,6 +283,37 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
             ),
 
             const SizedBox(height: 20),
+
+            // Explainable AI button
+            if (_lastResult != null && _xai != null)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => XaiScreen(
+                          result: _lastResult!,
+                          xai: _xai!,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.psychology_alt_outlined),
+                  label: Text('Why ${item?.name ?? category}? (Explainable AI)'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: style['color'] as Color,
+                    side: BorderSide(color: style['color'] as Color),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            if (_lastResult != null && _xai != null)
+              const SizedBox(height: 20),
 
             // Nearest disposal point
             const Text(
@@ -465,18 +439,19 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     );
   }
 
-  Future<void> _saveScanToHistory(String category) async {
+  Future<void> _saveScanToHistory(String category, String item) async {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) return;
 
       await FirebaseFirestore.instance.collection('scan_history').add({
         'userId': user.uid,
-        'category': category,
+        'category': category, // Recyclable / Domestic / E-Waste / Bulky
+        'item': item, // plastic / paper / glass / metal / organic / ...
         'timestamp': FieldValue.serverTimestamp(),
       });
 
-      debugPrint('Scan saved: $category');
+      debugPrint('Scan saved: $item -> $category');
     } catch (e) {
       debugPrint('Error saving scan: $e');
     }
