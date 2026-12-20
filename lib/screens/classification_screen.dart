@@ -7,6 +7,7 @@ import 'disposal_finder.dart';
 import 'xai.dart';
 import '../config/waste_categories.dart';
 import '../services/xai.dart';
+import '../widgets/scan_tips.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -75,6 +76,10 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     setState(() => _isPicking = true);
 
     try {
+      // Popup peringatan (hilang sendiri), lepas tu buka kamera
+      await ScanTipsDialog.show(context);
+      if (!mounted) return;
+
       final XFile? image = await _picker.pickImage(
         source: ImageSource.camera,
         imageQuality: 90,

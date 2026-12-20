@@ -7,7 +7,13 @@ import 'community_alert.dart';
 import 'history_screen.dart';
 import 'personal_insight.dart';
 import 'disposal_finder.dart';
+import 'report.dart';
+import 'admin_review.dart';
+import '../services/report.dart';
+import '../services/google_auth.dart';
+import '../main.dart';
 import '../widgets/category_video.dart';
+import '../widgets/scan_tips.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const String recyclableVideo = 'https://youtube.com/shorts/oJ6qseOWEW8?feature=share';
   final ImagePicker _picker = ImagePicker();
   bool _openingCamera = false;
+  final Future<bool> _isAdminFuture = ReportService.isAdmin();
 
   String get _userName {
     final user = FirebaseAuth.instance.currentUser;
@@ -37,9 +44,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _logout() async {
-    await FirebaseAuth.instance.signOut();
+    await GoogleAuthService.instance.signOut();
     if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (route) => false,
+    );
   }
 
   // Buka kamera terus dari Home. Lepas ambil gambar baru masuk ClassificationScreen.
@@ -47,6 +58,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_openingCamera) return;
     _openingCamera = true;
     try {
+      // Popup peringatan (hilang sendiri), lepas tu buka kamera
+      await ScanTipsDialog.show(context);
+      if (!mounted) return;
+
       final XFile? image = await _picker.pickImage(
         source: ImageSource.camera,
         imageQuality: 90,
@@ -377,6 +392,128 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ],
+              ),
+
+              const SizedBox(height: 20),
+
+              // Report Waste Issue banner
+              GestureDetector(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ReportScreen()),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFFED7AA)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEDD5),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.campaign_outlined,
+                            color: Color(0xFFEA580C), size: 28),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Report Waste Issue',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: Color(0xFF20352B),
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Spot illegal dumping or overflowing bins? Report it to the authority and earn points.',
+                              style: TextStyle(color: Color(0xFF9A3412), fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, color: Color(0xFFEA580C)),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Admin only: Review Reports
+              FutureBuilder<bool>(
+                future: _isAdminFuture,
+                builder: (context, snap) {
+                  if (snap.data != true) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AdminReviewScreen()),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDBEAFE),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.admin_panel_settings_outlined,
+                                  color: Color(0xFF1D4ED8), size: 28),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                                stream: ReportService.pendingReports(),
+                                builder: (context, s) {
+                                  final n = s.data?.docs.length ?? 0;
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Admin: Review Reports',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          color: Color(0xFF20352B),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        n == 0
+                                            ? 'No reports waiting for review'
+                                            : '$n report${n == 1 ? '' : 's'} waiting for review',
+                                        style: const TextStyle(
+                                            color: Color(0xFF1E40AF), fontSize: 12),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, color: Color(0xFF1D4ED8)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
 
               const SizedBox(height: 28),
