@@ -82,8 +82,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         stream: FirebaseFirestore.instance
             .collection('scan_history')
             .where('userId', isEqualTo: user.uid)
-            .orderBy('timestamp', descending: true)
-            .snapshots(),
+            .snapshots(), // susun dalam app (takyah composite index)
         builder: (context, snapshot) {
           // Loading
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -92,6 +91,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
           // Error
           if (snapshot.hasError) {
+            debugPrint('History error: ${snapshot.error}');
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -108,7 +108,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
             );
           }
 
-          final docs = snapshot.data?.docs ?? [];
+          // Susun terbaru dulu
+          final docs = (snapshot.data?.docs ?? []).toList()
+            ..sort((a, b) {
+              final ta = (a.data() as Map<String, dynamic>)['timestamp'];
+              final tb = (b.data() as Map<String, dynamic>)['timestamp'];
+              final da = ta is Timestamp ? ta.toDate() : DateTime.now();
+              final db = tb is Timestamp ? tb.toDate() : DateTime.now();
+              return db.compareTo(da);
+            });
 
           // Scans in the last 7 days
           final weekAgo = DateTime.now().subtract(const Duration(days: 7));

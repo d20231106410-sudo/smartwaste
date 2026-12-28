@@ -12,7 +12,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class ClassificationScreen extends StatefulWidget {
-  /// Gambar yang dah diambil dari Home. Kalau ada, terus klasifikasi.
+
   final String? initialImagePath;
 
   const ClassificationScreen({super.key, this.initialImagePath});
@@ -76,7 +76,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     setState(() => _isPicking = true);
 
     try {
-      // Popup peringatan (hilang sendiri), lepas tu buka kamera
+      // Popup reminder
       await ScanTipsDialog.show(context);
       if (!mounted) return;
 
@@ -130,6 +130,15 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       debugPrint(
         'Result: $itemName -> $displayLabel (${(maxScore * 100).toStringAsFixed(1)}%)',
       );
+
+      final bestItemScore = result.ranked.first.score;
+      if (bestItemScore < _minConfidence) {
+        debugPrint('Not detected: best item score ${(bestItemScore * 100).toStringAsFixed(1)}%');
+        if (mounted) setState(() => _isClassifying = false);
+        if (mounted) await _showNotDetected();
+        return; // tak simpan dalam history
+      }
+
       await _saveScanToHistory(displayLabel, result.top.modelLabel);
       if (mounted) setState(() => _isClassifying = false);
       if (mounted) await _showResult(displayLabel, maxScore);
@@ -144,6 +153,47 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     } finally {
       if (mounted && _isClassifying) setState(() => _isClassifying = false);
     }
+  }
+
+  static const double _minConfidence = 0.60;
+
+  Future<void> _showNotDetected() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        icon: const Icon(Icons.image_not_supported_outlined,
+            color: Color(0xFFDC2626), size: 48),
+        title: const Text('Item Not Detected', textAlign: TextAlign.center),
+        content: const Text(
+          'Sorry, the AI could not recognise this item. It may not belong to any '
+          'SmartWaste category, or the photo is not clear.\n\n'
+          'Try again with:\n'
+          '• Only ONE item in the photo\n'
+          '• The item filling most of the screen\n'
+          '• Good lighting and a plain background',
+          style: TextStyle(height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF07875B),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openCamera();
+            },
+            icon: const Icon(Icons.photo_camera),
+            label: const Text('Retake'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showResult(String category, double confidence) async {

@@ -26,10 +26,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   static const Color green = Color(0xFF07875B);
 
-  static const String bulkyVideo = 'https://youtube.com/shorts/7gW8JrWKHwo?feature=share';
-  static const String ewasteVideo = 'https://youtube.com/shorts/W7vCUV0mEoY?feature=share';
-  static const String domesticVideo = 'https://youtube.com/shorts/6cXYZOD8pSw?feature=share';
-  static const String recyclableVideo = 'https://youtube.com/shorts/oJ6qseOWEW8?feature=share';
+  static const String bulkyVideo = 'assets/videos/bulky.mp4';
+  static const String ewasteVideo = 'assets/videos/ewaste.mp4';
+  static const String domesticVideo = 'assets/videos/domestic.mp4';
+  static const String recyclableVideo = 'assets/videos/recyclable.mp4';
   final ImagePicker _picker = ImagePicker();
   bool _openingCamera = false;
   final Future<bool> _isAdminFuture = ReportService.isAdmin();

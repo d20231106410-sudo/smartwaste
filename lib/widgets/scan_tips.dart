@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 class ScanTipsDialog {
   ScanTipsDialog._();
 
-  static const Duration displayTime = Duration(milliseconds: 3000);
+  static const Duration displayTime = Duration(milliseconds: 5000);
 
   static Future<void> show(BuildContext context) async {
     await showDialog<void>(

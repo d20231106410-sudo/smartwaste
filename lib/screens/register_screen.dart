@@ -71,6 +71,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
         'email': email,
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      // Hantar email pengesahan ke inbox user (semak Spam juga)
+      try {
+        await user.sendEmailVerification();
+      } catch (e) {
+        debugPrint('Send verification email failed: $e');
+      }
+
       await FirebaseAuth.instance.signOut();
 
       if (!mounted) return;
@@ -83,6 +91,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
             title: const Text('Registration Successful'),
             content: const Text(
               'Your SmartWaste account has been created successfully.\n\n'
+              'A verification link has been sent to your email. '
+              'Please check your Inbox or Spam folder and verify your email.\n\n'
               'You can now log in using your email and password.',
             ),
             actions: [
