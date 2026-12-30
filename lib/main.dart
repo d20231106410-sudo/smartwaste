@@ -31,8 +31,8 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      // Dah login sebelum ni -> terus ke Home
-      home: FirebaseAuth.instance.currentUser != null
+      // Auto-login hanya untuk akaun yang email dah verified (Google sentiasa verified)
+      home: (FirebaseAuth.instance.currentUser?.emailVerified ?? false)
           ? const HomeScreen()
           : const WelcomeScreen(),
     );
@@ -47,13 +47,13 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  static const Color green = Color(0xFF2E7D32);
-  static const Color dark = Color(0xFF1B3B2B);
+  static const Color green = Color(0xFF07875B);
+  static const Color dark = Color.fromARGB(255, 33, 46, 41);
 
-  bool _loading = false;
+  bool _googleLoading = false;
 
   Future<void> _signInWithGoogle() async {
-    setState(() => _loading = true);
+    setState(() => _googleLoading = true);
     try {
       final user = await GoogleAuthService.instance.signIn();
       if (user == null || !mounted) return; // user cancel
@@ -71,134 +71,110 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => _googleLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF7FAF8),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Column(
-            children: [
-              const Spacer(flex: 2),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset(
+                  'assets/logo.png',
+                  width: 320,
+                  height: 420,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(height: 32),
 
-              // Logo penuh SmartWaste
-              Image.asset(
-                'assets/logo.png',
-                width: 300,
-                fit: BoxFit.contain,
-              ),
-
-              const Spacer(flex: 2),
-
-              // 1. Daftar guna email (hijau)
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: _loading
-                      ? null
-                      : () => Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const RegisterScreen()),
-                          ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: green,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                // Start Now -> Register
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _googleLoading
+                        ? null
+                        : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                            ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
                     ),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.email_outlined, size: 20),
-                      SizedBox(width: 10),
-                      Text(
-                        'Sign Up with Email',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                      ),
-                    ],
+                    child: const Text('Start Now'),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-              // 2. Continue with Google (outline)
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: OutlinedButton(
-                  onPressed: _loading ? null : _signInWithGoogle,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: dark,
-                    side: const BorderSide(color: dark, width: 1.2),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: _loading
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: green),
-                        )
-                      : const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'G',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF4285F4),
-                              ),
-                            ),
-                            SizedBox(width: 10),
-                            Text(
-                              'Continue with Google',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // Dah ada akaun email -> Log In
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Already have an account?',
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                  ),
-                  TextButton(
-                    onPressed: _loading
+                // I already have an account -> Login
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _googleLoading
                         ? null
                         : () => Navigator.push(
                               context,
                               MaterialPageRoute(builder: (_) => const LoginScreen()),
                             ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: green,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: dark,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
                     ),
-                    child: const Text(
-                      'Log In',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
+                    child: const Text('I already have an account'),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 22),
 
-              const Spacer(),
-            ],
+                // Link: Sign in with Google
+                _googleLoading
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: green),
+                      )
+                    : InkWell(
+                        onTap: _signInWithGoogle,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'or\n ',
+                                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                              ),
+                              const Text(
+                                'G',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF4285F4),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Sign in with Google',
+                                style: TextStyle(
+                                  color: Color(0xFF2563EB),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ],
+            ),
           ),
         ),
       ),

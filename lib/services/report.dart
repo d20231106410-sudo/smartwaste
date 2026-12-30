@@ -1,9 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
+import '../config/email.dart';
 
 class ReportException implements Exception {
   final String message;
@@ -199,14 +205,12 @@ class ReportService {
       throw ReportException('Description must be at least $minDescription characters.');
     }
 
-    final docRef = FirebaseFirestore.instance.collection('reports').doc();
-    final storagePath = 'reports/${user.uid}/${docRef.id}.jpg';
+    // Kecilkan gambar & simpan terus dalam Firestore (tanpa Storage / Blaze)
+    final rawBytes = await File(imagePath).readAsBytes();
+    final photo = await Isolate.run(() => _compressToBase64(rawBytes));
+    if (photo == null) throw ReportException('Unable to read the photo. Please retake.');
 
-    // Upload gambar dulu
-    await FirebaseStorage.instance.ref(storagePath).putFile(
-          File(imagePath),
-          SettableMetadata(contentType: 'image/jpeg'),
-        );
+    final docRef = FirebaseFirestore.instance.collection('reports').doc();
 
     final name = (data['name'] as String?)?.trim().isNotEmpty == true
         ? data['name'] as String
@@ -223,10 +227,10 @@ class ReportService {
       'lng': position.longitude,
       'accuracy': position.accuracy,
       'isMocked': position.isMocked,
-      'imagePath': storagePath,
+      'photo': photo,
       'aiCategory': aiCategory,
       'aiConfidence': aiConfidence,
-      'status': 'pending_check',
+      'status': 'pending_review',
       'createdAt': FieldValue.serverTimestamp(),
     });
 
@@ -253,12 +257,71 @@ class ReportService {
         .snapshots();
   }
 
-  static Future<String> photoUrl(String imagePath) {
-    return FirebaseStorage.instance.ref(imagePath).getDownloadURL();
+  /// Gambar report (base64 -> bytes) untuk dipapar
+  static Uint8List? photoBytes(Map<String, dynamic> r) {
+    final p = r['photo'];
+    if (p is! String || p.isEmpty) return null;
+    try {
+      return base64Decode(p);
+    } catch (_) {
+      return null;
+    }
   }
 
-  /// decision: 'verified' , 'rejected' , 'fake'
-  static Future<void> reviewReport({
+  /// Gambar <= ~600 KB base64 (Firestore had 1 MB setiap dokumen)
+  static String? _compressToBase64(Uint8List bytes) {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    var image = img.bakeOrientation(decoded);
+    if (image.width > 1000 || image.height > 1000) {
+      image = image.width >= image.height
+          ? img.copyResize(image, width: 1000)
+          : img.copyResize(image, height: 1000);
+    }
+    for (final q in [70, 60, 50, 40]) {
+      final jpg = img.encodeJpg(image, quality: q);
+      if (jpg.length <= 450 * 1024) return base64Encode(jpg);
+    }
+    final small = img.copyResize(image, width: 700);
+    return base64Encode(img.encodeJpg(small, quality: 45));
+  }
+
+  /// Report lain (isu sama) dalam 100 m / 48 jam: bantu admin kesan duplicate
+  static Future<int> nearbySimilarCount(String reportId, Map<String, dynamic> r) async {
+    final lat = (r['lat'] as num?)?.toDouble();
+    final lng = (r['lng'] as num?)?.toDouble();
+    if (lat == null || lng == null) return 0;
+    final since = Timestamp.fromDate(DateTime.now().subtract(const Duration(hours: 48)));
+    final snap = await FirebaseFirestore.instance
+        .collection('reports')
+        .where('createdAt', isGreaterThanOrEqualTo: since)
+        .get();
+    return snap.docs.where((d) {
+      if (d.id == reportId) return false;
+      final o = d.data();
+      if (o['issueType'] != r['issueType']) return false;
+      final olat = (o['lat'] as num?)?.toDouble();
+      final olng = (o['lng'] as num?)?.toDouble();
+      if (olat == null || olng == null) return false;
+      return _distanceM(lat, lng, olat, olng) <= 100;
+    }).length;
+  }
+
+  static double _distanceM(double lat1, double lng1, double lat2, double lng2) {
+    const r = 6371000.0;
+    double rad(double d) => d * math.pi / 180;
+    final dLat = rad(lat2 - lat1);
+    final dLng = rad(lng2 - lng1);
+    final a = math.pow(math.sin(dLat / 2), 2) +
+        math.cos(rad(lat1)) * math.cos(rad(lat2)) * math.pow(math.sin(dLng / 2), 2);
+    return 2 * r * math.asin(math.sqrt(a));
+  }
+
+  /// decision: 'verified' | 'rejected' | 'fake'
+  /// verified -> +50 points + email pihak berkenaan
+  /// fake     -> fakeCount +1 (3 kali = disekat)
+  /// Return mesej untuk dipaparkan kepada admin.
+  static Future<String> reviewReport({
     required String reportId,
     required String reporterId,
     required String decision,
@@ -273,19 +336,150 @@ class ReportService {
       throw ReportException('Invalid decision.');
     }
 
+    final db = FirebaseFirestore.instance;
+    final reportRef = db.collection('reports').doc(reportId);
+    final userRef = db.collection('users').doc(reporterId);
+    final rewardRef = userRef.collection('rewards').doc(reportId);
     final trimmed = note.trim();
-    await FirebaseFirestore.instance.collection('reports').doc(reportId).update({
-      'status': decision,
-      'reviewNote': trimmed.length > 300 ? trimmed.substring(0, 300) : trimmed,
-      'reviewedBy': admin.uid,
-      'reviewedAt': FieldValue.serverTimestamp(),
+
+    await db.runTransaction((tx) async {
+      final report = await tx.get(reportRef);
+      final user = await tx.get(userRef);
+      if (report.data()?['status'] != 'pending_review') {
+        throw ReportException('This report has already been reviewed.');
+      }
+      final issue = issueById(report.data()?['issueType'] as String?);
+
+      final update = <String, dynamic>{
+        'status': decision,
+        'reviewNote': trimmed.length > 300 ? trimmed.substring(0, 300) : trimmed,
+        'reviewedBy': admin.uid,
+        'reviewedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (decision == 'verified') {
+        update['rewardPoints'] = rewardPoints;
+        tx.set(rewardRef, {
+          'points': rewardPoints,
+          'reason': 'Verified report: ${issue.label}',
+          'reportId': reportId,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        tx.update(userRef, {
+          'points': FieldValue.increment(rewardPoints),
+          'verifiedReports': FieldValue.increment(1),
+        });
+      } else if (decision == 'fake') {
+        final fakeCount = ((user.data()?['fakeCount'] as num?)?.toInt() ?? 0) + 1;
+        tx.update(userRef, {
+          'fakeCount': fakeCount,
+          'reportBanned': fakeCount >= fakeLimit,
+        });
+      }
+
+      tx.update(reportRef, update);
     });
+
+    if (decision != 'verified') return 'Decision saved.';
+
+    final sent = await sendReportEmail(reportId);
+    return sent
+        ? 'Approved. +$rewardPoints points given and email sent to the authority.'
+        : 'Approved and points given, but the email failed. Tap "Resend Email".';
   }
 
-  static Future<void> retryEmail(String reportId) async {
-    await FirebaseFirestore.instance
-        .collection('reports')
-        .doc(reportId)
-        .update({'emailStatus': 'retry'});
+  /// Hantar email (Google Apps Script) kepada pihak berkenaan + resit kepada user
+  static Future<bool> sendReportEmail(String reportId) async {
+    final db = FirebaseFirestore.instance;
+    final reportRef = db.collection('reports').doc(reportId);
+
+    Future<void> fail(String why) => reportRef.update({
+          'emailStatus': 'failed',
+          'emailError': why,
+        });
+
+    try {
+      if (EmailConfig.appsScriptUrl.startsWith('PASTE')) {
+        await fail('Apps Script URL not set in email_config.dart');
+        return false;
+      }
+
+      final r = (await reportRef.get()).data();
+      if (r == null) return false;
+
+      // Pilih pihak berkenaan ikut jenis isu
+      final auth = await db.collection('authorities').where('active', isEqualTo: true).get();
+      final list = auth.docs.map((d) => d.data()).toList();
+      Map<String, dynamic>? authority;
+      for (final a in list) {
+        final types = (a['issueTypes'] as List?)?.cast<String>() ?? const [];
+        if (types.contains(r['issueType'])) {
+          authority = a;
+          break;
+        }
+      }
+      if (authority == null) {
+        for (final a in list) {
+          if (a['isDefault'] == true) {
+            authority = a;
+            break;
+          }
+        }
+      }
+      if (authority == null || (authority['email'] as String?)?.isNotEmpty != true) {
+        await fail('No authority email set up.');
+        return false;
+      }
+
+      final created = r['createdAt'];
+      final res = await http.post(
+        Uri.parse(EmailConfig.appsScriptUrl),
+        headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        body: jsonEncode({
+          'secret': EmailConfig.secret,
+          'reportId': reportId,
+          'authorityName': authority['name'] ?? 'Pihak Berkenaan',
+          'authorityEmail': authority['email'],
+          'issueLabel': issueById(r['issueType'] as String?).label,
+          'description': r['description'] ?? '',
+          'locationNote': r['locationNote'] ?? '',
+          'lat': r['lat'],
+          'lng': r['lng'],
+          'accuracy': r['accuracy'],
+          'reporterName': r['reporterName'] ?? '',
+          'reporterEmail': r['reporterEmail'] ?? '',
+          'aiCategory': r['aiCategory'] ?? '',
+          'aiConfidence': r['aiConfidence'] ?? 0,
+          'createdAt': created is Timestamp ? created.toDate().toIso8601String() : '',
+          'rewardPoints': rewardPoints,
+          'photo': r['photo'] ?? '',
+        }),
+      );
+
+      // Apps Script balas 200 (atau 302 redirect) bila berjaya
+      final ok = res.statusCode == 200 || res.statusCode == 302;
+      if (ok && res.statusCode == 200 && res.body.contains('"ok":false')) {
+        await fail('Apps Script error: ${res.body}');
+        return false;
+      }
+      if (!ok) {
+        await fail('HTTP ${res.statusCode}');
+        return false;
+      }
+
+      await reportRef.update({
+        'emailStatus': 'sent',
+        'sentTo': authority['name'] ?? authority['email'],
+        'sentAt': FieldValue.serverTimestamp(),
+        'emailError': FieldValue.delete(),
+      });
+      return true;
+    } catch (e) {
+      debugPrint('sendReportEmail error: $e');
+      try {
+        await fail('Email could not be sent.');
+      } catch (_) {}
+      return false;
+    }
   }
 }

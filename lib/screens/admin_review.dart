@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -78,8 +79,6 @@ class _ReportList extends StatelessWidget {
             final r = d.data();
             final issue = ReportService.issueById(r['issueType'] as String?);
             final status = ReportService.statusInfo(r['status'] as String?);
-            final confirm = (r['confirmCount'] as num?)?.toInt() ?? 0;
-            final fake = (r['reporterFakeCount'] as num?)?.toInt() ?? 0;
 
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
@@ -91,9 +90,7 @@ class _ReportList extends StatelessWidget {
                 leading: Icon(issue.icon, color: AdminReviewScreen.green),
                 title: Text(issue.label, style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
-                  '${r['reporterName'] ?? '-'} • ${_formatDate(timeOf(d))}'
-                  '${confirm > 0 ? '\n+$confirm users also reported this' : ''}'
-                  '${fake > 0 ? '\n⚠ Reporter has $fake fake report(s)' : ''}',
+                  '${r['reporterName'] ?? '-'} • ${_formatDate(timeOf(d))}',
                   style: const TextStyle(fontSize: 12),
                 ),
                 trailing: Text(status.label,
@@ -131,7 +128,10 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
 
   final _noteController = TextEditingController();
   bool _busy = false;
-  Future<String>? _photoFuture;
+  Uint8List? _photo;
+  bool _photoLoaded = false;
+  Future<int>? _nearbyFuture;
+  Future<DocumentSnapshot<Map<String, dynamic>>>? _reporterFuture;
 
   @override
   void dispose() {
@@ -173,15 +173,13 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
 
     setState(() => _busy = true);
     try {
-      await ReportService.reviewReport(
+      final msg = await ReportService.reviewReport(
         reportId: widget.reportId,
         reporterId: r['userId'] as String,
         decision: decision,
         note: _noteController.text,
       );
-      _snack(decision == 'verified'
-          ? 'Approved. Email is being sent to the authority.'
-          : 'Decision saved.');
+      _snack(msg);
     } on ReportException catch (e) {
       _snack(e.message);
     } catch (e) {
@@ -208,7 +206,15 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
           final r = snap.data!.data();
           if (r == null) return const Center(child: Text('Report not found.'));
 
-          _photoFuture ??= ReportService.photoUrl(r['imagePath'] as String);
+          if (!_photoLoaded) {
+            _photo = ReportService.photoBytes(r);
+            _photoLoaded = true;
+          }
+          _nearbyFuture ??= ReportService.nearbySimilarCount(widget.reportId, r);
+          _reporterFuture ??= FirebaseFirestore.instance
+              .collection('users')
+              .doc(r['userId'] as String)
+              .get();
 
           final issue = ReportService.issueById(r['issueType'] as String?);
           final status = ReportService.statusInfo(r['status'] as String?);
@@ -218,9 +224,6 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
           final created = ts is Timestamp ? _formatDate(ts.toDate()) : '-';
           final aiCat = (r['aiCategory'] as String?) ?? '';
           final aiConf = (r['aiConfidence'] as num?)?.toDouble() ?? 0;
-          final confirm = (r['confirmCount'] as num?)?.toInt() ?? 0;
-          final verifiedBefore = (r['reporterVerifiedCount'] as num?)?.toInt() ?? 0;
-          final fakeBefore = (r['reporterFakeCount'] as num?)?.toInt() ?? 0;
           final isPending = r['status'] == 'pending_review';
 
           return ListView(
@@ -229,26 +232,21 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
               // Photo
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: FutureBuilder<String>(
-                  future: _photoFuture,
-                  builder: (context, p) {
-                    if (p.hasError) {
-                      return Container(
+                child: _photo == null
+                    ? Container(
                         height: 220,
                         color: Colors.grey.shade200,
-                        child: const Center(child: Text('Unable to load photo')),
-                      );
-                    }
-                    if (!p.hasData) {
-                      return Container(
-                        height: 220,
-                        color: Colors.grey.shade100,
-                        child: const Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    return Image.network(p.data!, height: 260, fit: BoxFit.cover);
-                  },
-                ),
+                        child: const Center(child: Text('Photo not available')),
+                      )
+                    : GestureDetector(
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => Dialog(
+                            child: InteractiveViewer(child: Image.memory(_photo!)),
+                          ),
+                        ),
+                        child: Image.memory(_photo!, height: 260, fit: BoxFit.cover),
+                      ),
               ),
               const SizedBox(height: 14),
 
@@ -270,8 +268,16 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
               const SizedBox(height: 14),
 
               _info(Icons.person_outline, 'Reporter', '${r['reporterName']} (${r['reporterEmail']})'),
-              _info(Icons.history, 'Reporter history',
-                  '$verifiedBefore verified • $fakeBefore fake'),
+              FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                future: _reporterFuture,
+                builder: (context, u) {
+                  final d = u.data?.data() ?? {};
+                  final v = (d['verifiedReports'] as num?)?.toInt() ?? 0;
+                  final f = (d['fakeCount'] as num?)?.toInt() ?? 0;
+                  return _info(Icons.history, 'Reporter history',
+                      u.hasData ? '$v verified • $f fake' : 'Loading...');
+                },
+              ),
               _info(Icons.schedule, 'Submitted', created),
               _info(Icons.place_outlined, 'Landmark',
                   ((r['locationNote'] as String?)?.isNotEmpty == true) ? r['locationNote'] : '-'),
@@ -279,8 +285,21 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   '${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)} (±${(r['accuracy'] as num).round()}m)'),
               _info(Icons.smart_toy_outlined, 'AI check',
                   aiCat.isEmpty ? 'Not available' : '$aiCat (${(aiConf * 100).toStringAsFixed(0)}%)'),
-              _info(Icons.groups_outlined, 'Community support',
-                  confirm == 0 ? 'No other reports yet' : '+$confirm users reported the same issue'),
+              FutureBuilder<int>(
+                future: _nearbyFuture,
+                builder: (context, n) {
+                  final c = n.data ?? 0;
+                  return _info(
+                    Icons.groups_outlined,
+                    'Similar reports',
+                    !n.hasData
+                        ? 'Checking...'
+                        : c == 0
+                            ? 'No other reports nearby (100 m, 48 h)'
+                            : '$c similar report(s) nearby, possible duplicate',
+                  );
+                },
+              ),
               const SizedBox(height: 6),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: green),
@@ -341,10 +360,13 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                 if (r['status'] == 'verified' && r['emailStatus'] == 'failed')
                   _actionButton('Resend Email', Icons.refresh, green, () async {
                     try {
-                      await ReportService.retryEmail(widget.reportId);
-                      _snack('Resending email...');
+                      setState(() => _busy = true);
+                      final ok = await ReportService.sendReportEmail(widget.reportId);
+                      _snack(ok ? 'Email sent.' : 'Email failed again. Check the Apps Script setup.');
                     } catch (_) {
                       _snack('Unable to resend. Please try again.');
+                    } finally {
+                      if (mounted) setState(() => _busy = false);
                     }
                   }),
               ],

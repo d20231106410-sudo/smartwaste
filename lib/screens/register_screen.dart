@@ -92,8 +92,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
             content: const Text(
               'Your SmartWaste account has been created successfully.\n\n'
               'A verification link has been sent to your email. '
-              'Please check your Inbox or Spam folder and verify your email.\n\n'
-              'You can now log in using your email and password.',
+              'Please check your Inbox or Spam folder and tap the link.\n\n'
+              'You must verify your email before you can log in.',
             ),
             actions: [
               TextButton(

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'register_screen.dart';
@@ -22,6 +21,51 @@ class _LoginScreenState extends State<LoginScreen> {
   static const Color green = Color(0xFF07875B);
   static const Color purple = Color.fromARGB(255, 67, 22, 202);
 
+  // Email belum verify -> tak boleh masuk
+  Future<void> _showNotVerifiedDialog(User? user) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        icon: const Icon(Icons.mark_email_unread_outlined, color: green, size: 48),
+        title: const Text('Verify Your Email'),
+        content: Text(
+          'Please verify your email before logging in.\n\n'
+          'We sent a verification link to ${user?.email ?? 'your email'}. '
+          'Check your Inbox or Spam folder, tap the link, then log in again.',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              try {
+                await user?.sendEmailVerification();
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Verification email sent. Check your Inbox or Spam.')),
+                  );
+                }
+              } catch (_) {
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Please wait a few minutes before requesting again.')),
+                  );
+                }
+              }
+            },
+            child: const Text('Resend Email'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK', style: TextStyle(color: green)),
+          ),
+        ],
+      ),
+    );
+  }
+
   // LOGIN
   Future<void> _login() async {
     final email = _emailController.text.trim();
@@ -39,10 +83,21 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
+
+      // WAJIB verify email (pastikan email betul-betul wujud & milik user)
+      final user = cred.user;
+      await user?.reload();
+      final fresh = FirebaseAuth.instance.currentUser;
+      if (fresh == null || !fresh.emailVerified) {
+        if (!mounted) return;
+        await _showNotVerifiedDialog(fresh);
+        await FirebaseAuth.instance.signOut();
+        return;
+      }
 
       if (!mounted) return;
 

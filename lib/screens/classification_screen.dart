@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
+import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -139,7 +143,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
         return; // tak simpan dalam history
       }
 
-      await _saveScanToHistory(displayLabel, result.top.modelLabel);
+      await _saveScanToHistory(displayLabel, result.top.modelLabel, imagePath);
       if (mounted) setState(() => _isClassifying = false);
       if (mounted) await _showResult(displayLabel, maxScore);
     } catch (e) {
@@ -155,7 +159,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     }
   }
 
-  static const double _minConfidence = 0.60;
+  static const double _minConfidence = 0.70;
 
   Future<void> _showNotDetected() async {
     await showDialog<void>(
@@ -494,22 +498,48 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     );
   }
 
-  Future<void> _saveScanToHistory(String category, String item) async {
+  Future<void> _saveScanToHistory(String category, String item, String imagePath) async {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) return;
 
-      await FirebaseFirestore.instance.collection('scan_history').add({
+      // 1. Simpan rekod dulu (laju, History & counter terus update)
+      final docRef = await FirebaseFirestore.instance.collection('scan_history').add({
         'userId': user.uid,
         'category': category, // Recyclable / Domestic / E-Waste / Bulky
         'item': item, // plastic / paper / glass / metal / organic / ...
         'timestamp': FieldValue.serverTimestamp(),
       });
-
       debugPrint('Scan saved: $item -> $category');
+
+      // 2. Upload gambar di belakang (tak tunggu, user terus nampak result)
+      _uploadScanImage(user.uid, docRef, imagePath);
     } catch (e) {
       debugPrint('Error saving scan: $e');
     }
+  }
+
+  /// Kecilkan gambar jadi thumbnail (max 400px) & simpan terus dalam rekod (tanpa Storage)
+  Future<void> _uploadScanImage(String uid, DocumentReference docRef, String imagePath) async {
+    try {
+      final bytes = await File(imagePath).readAsBytes();
+      final thumb = await Isolate.run(() => _makeThumbnail(bytes));
+      if (thumb == null) return;
+      await docRef.update({'thumb': thumb});
+      debugPrint('Scan thumbnail saved (${(thumb.length / 1024).toStringAsFixed(0)} KB)');
+    } catch (e) {
+      debugPrint('Error saving scan thumbnail: $e'); // rekod tetap ada tanpa gambar
+    }
+  }
+
+  static String? _makeThumbnail(Uint8List bytes) {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final upright = img.bakeOrientation(decoded);
+    final resized = upright.width >= upright.height
+        ? img.copyResize(upright, width: upright.width > 400 ? 400 : upright.width)
+        : img.copyResize(upright, height: upright.height > 400 ? 400 : upright.height);
+    return base64Encode(img.encodeJpg(resized, quality: 65));
   }
 
   @override

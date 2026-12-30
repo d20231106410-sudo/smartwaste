@@ -1,11 +1,13 @@
 import 'dart:async';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/calendar.dart';
 import '../services/favourite.dart';
+import '../services/report.dart';
+import 'add_event.dart';
+import 'admin_events.dart';
 
 const String _collection = 'community_alerts';
 
@@ -140,6 +142,8 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
       .collection(_collection)
       .where('isActive', isEqualTo: true)
       .snapshots();
+
+  final Future<bool> _isAdminFuture = ReportService.isAdmin();
 
   Position? _userPos;
   bool _locating = true;
@@ -416,11 +420,49 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: green,
+        foregroundColor: Colors.white,
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AddEventScreen()),
+        ),
+        icon: const Icon(Icons.add),
+        label: const Text('Add Event'),
+      ),
       appBar: AppBar(
         title: const Text('Community Alerts'),
         backgroundColor: green,
         foregroundColor: Colors.white,
         actions: [
+          // Admin sahaja: event menunggu kelulusan
+          FutureBuilder<bool>(
+            future: _isAdminFuture,
+            builder: (context, snap) {
+              if (snap.data != true) return const SizedBox.shrink();
+              return StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection(_collection)
+                    .where('status', isEqualTo: 'pending')
+                    .snapshots(),
+                builder: (context, s) {
+                  final n = s.data?.docs.length ?? 0;
+                  return IconButton(
+                    tooltip: 'Pending events',
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AdminEventsScreen()),
+                    ),
+                    icon: Badge(
+                      isLabelVisible: n > 0,
+                      label: Text('$n'),
+                      child: const Icon(Icons.admin_panel_settings_outlined),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.edit_calendar_outlined),
             onPressed: _openCalendarSetting,
@@ -496,7 +538,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                         color: green,
                         onRefresh: _getLocation,
                         child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
                           itemCount: events.length,
                           itemBuilder: (_, i) => _buildCard(events[i]),
                         ),

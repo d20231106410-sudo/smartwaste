@@ -546,7 +546,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => _showCategoryInfo(
                       context,
                       'Bulky Waste',
-                      'Large, oversized household or commercial items that are too big or heavy to fit into standard garbage bins or collection systems. Example: old furniture, sofas, mattresses, wardrobes, refrigerators, washing machines, and large wooden cabinets.',
+                      'Large, oversized household or commercial items that are too big or heavy to fit into standard garbage bins or collection systems.\n'
+                      'Example: old furniture, sofas, mattresses, wardrobes, refrigerators, washing machines, and large wooden cabinets.',
                       Icons.weekend_outlined,
                       bulkyVideo,
                       const Color(0xFFD97706),
@@ -560,7 +561,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => _showCategoryInfo(
                       context,
                       'E-Waste',
-                      'Discarded electronic devices, components, or accessories that owners no longer want, need, or use. Example: mobile phones, laptops, computers, televisions, printers, keyboards, chargers, batteries, and other electronic equipment.',
+                      'Discarded electronic devices, components, or accessories that owners no longer want, need, or use.\n'
+                      'Example: mobile phones, laptops, computers, televisions, printers, keyboards, chargers, batteries, and other electronic equipment.',
                       Icons.devices_outlined,
                       ewasteVideo,
                       const Color(0xFF7C3AED),
@@ -574,7 +576,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => _showCategoryInfo(
                       context,
                       'Domestic Waste',
-                      'Everyday household waste discarded from residential properties as a result of daily human and household activities. Example: food scraps, fruit and vegetable peels, leftover food, used tissues, plastic packaging, disposable diapers, and other non-recyclable household waste.',
+                      'Everyday household waste discarded from residential properties as a result of daily human and household activities.\n'
+                      'Example: food scraps, fruit and vegetable peels, leftover food, used tissues, plastic packaging, disposable diapers, and other non-recyclable household waste.',
                       Icons.delete_outline,
                       domesticVideo,
                       green,
@@ -588,7 +591,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => _showCategoryInfo(
                       context,
                       'Recyclable Waste',
-                      'Materials that can be processed into new products or raw materials instead of being thrown into a landfill. Example: plastic bottles, glass containers, aluminium cans, paper, cardboard boxes, and metal items.',
+                      'Materials that can be processed into new products or raw materials instead of being thrown into a landfill.\n'
+                      'Example: plastic bottles, glass containers, aluminium cans, paper, cardboard boxes, and metal items.',
                       Icons.recycling,
                       recyclableVideo,
                       const Color(0xFF059669),

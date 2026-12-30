@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -217,6 +219,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           final category = (data['category'] as String?) ?? 'Domestic';
                           final timestamp = data['timestamp'] as Timestamp?;
                           final info = _categoryInfo(category);
+                          Uint8List? thumb;
+                          final t = data['thumb'];
+                          if (t is String && t.isNotEmpty) {
+                            try {
+                              thumb = base64Decode(t);
+                            } catch (_) {}
+                          }
+                          final item = (data['item'] as String?) ?? '';
+                          final itemLabel = item.isEmpty
+                              ? ''
+                              : '${item[0].toUpperCase()}${item.substring(1)}';
                           final dateStr = timestamp != null
                               ? _formatDate(timestamp.toDate())
                               : 'Just now';
@@ -231,16 +244,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ),
                             child: Row(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: info['bg'] as Color,
+                                GestureDetector(
+                                  onTap: thumb == null
+                                      ? null
+                                      : () => _showImage(context, thumb!, category),
+                                  child: ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    info['icon'] as IconData,
-                                    color: info['color'] as Color,
-                                    size: 22,
+                                    child: SizedBox(
+                                      width: 56,
+                                      height: 56,
+                                      child: thumb != null
+                                          ? Image.memory(thumb, fit: BoxFit.cover, gaplessPlayback: true)
+                                          : _iconBox(info),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 14),
@@ -249,7 +265,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        category,
+                                        itemLabel.isEmpty ? category : '$category • $itemLabel',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 14,
@@ -275,6 +291,44 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _iconBox(Map<String, dynamic> info) {
+    return Container(
+      color: info['bg'] as Color,
+      child: Icon(info['icon'] as IconData, color: info['color'] as Color, size: 24),
+    );
+  }
+
+  void _showImage(BuildContext context, Uint8List bytes, String category) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain)),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(category,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -10,28 +10,42 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // Field yang HANYA server (Cloud Functions) boleh ubah
-    function protectedUserFields() {
-      return ['points', 'verifiedReports', 'fakeCount', 'reportBanned'];
+    // Admin = users/{uid}.role == 'admin' (set manual dalam Firebase Console)
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
     }
 
-    // users 
+    // Field yang user TAK BOLEH ubah sendiri
+    function protectedUserFields() {
+      return ['role', 'points', 'verifiedReports', 'fakeCount', 'reportBanned'];
+    }
+
+    //  users 
     match /users/{uid} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
         && !request.resource.data.keys().hasAny(protectedUserFields());
-      allow update: if isOwner(uid)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedUserFields());
+      // Pemilik: ubah profil sendiri (bukan points/role)
+      // Admin: ubah points / status sekatan sahaja (masa review report)
+      allow update: if (isOwner(uid)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedUserFields()))
+        || (isAdmin() && request.auth.uid != uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['points', 'verifiedReports', 'fakeCount', 'reportBanned']));
       allow delete: if false;
 
       match /favourites/{favId} {
         allow read, write: if isOwner(uid);
       }
 
-      // Rekod reward: user boleh baca, tak boleh tulis
+      // Rekod reward: user boleh baca, hanya server boleh tulis
+      // Rekod reward: user boleh baca, admin cipta masa approve report
       match /rewards/{rewardId} {
         allow read: if isOwner(uid);
-        allow write: if false;
+        allow create: if isAdmin() && request.auth.uid != uid
+          && request.resource.data.points == 50;
+        allow update, delete: if false;
       }
     }
 
@@ -41,32 +55,67 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
     }
 
-    //  data admin (tambah melalui Firebase Console) 
+    //  data admin 
     match /disposal_points/{id} {
       allow read: if signedIn();
-      allow write: if false;
+      allow write: if isAdmin();
     }
 
     match /community_alerts/{id} {
-      allow read: if signedIn();
-      allow write: if false;
+      // Event aktif: semua user. Event pending/rejected: pemilik & admin sahaja
+      allow read: if signedIn()
+        && (resource.data.get('isActive', false) == true
+            || resource.data.get('submittedBy', '') == request.auth.uid
+            || isAdmin());
+
+      // User hantar event baru (mesti pending, tak aktif)
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+             'title', 'description', 'category', 'organizer', 'location',
+             'lat', 'lng', 'startDate', 'endDate', 'isActive', 'status',
+             'submittedBy', 'submitterName', 'submitterEmail', 'createdAt'
+           ])
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.isActive == false
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 5
+        && request.resource.data.title.size() <= 80
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 20
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.category in ['Recyclable', 'E-Waste', 'Bulky', 'Domestic']
+        && request.resource.data.location is string
+        && request.resource.data.location.size() <= 150
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.startDate is timestamp
+        && request.resource.data.endDate is timestamp
+        && request.resource.data.endDate >= request.resource.data.startDate;
+
+      // Approve / reject / edit: admin sahaja
+      allow update, delete: if isAdmin();
     }
 
     //  reports 
     match /reports/{reportId} {
-      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow read: if signedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
 
+      // User hantar report (gambar disimpan sebagai base64 dalam 'photo')
       allow create: if signedIn()
         && request.auth.token.email_verified == true
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('reportBanned', false) == false
         && request.resource.data.keys().hasOnly([
              'userId', 'reporterName', 'reporterEmail', 'issueType',
              'description', 'locationNote', 'lat', 'lng', 'accuracy',
-             'isMocked', 'imagePath', 'aiCategory', 'aiConfidence',
+             'isMocked', 'photo', 'aiCategory', 'aiConfidence',
              'status', 'createdAt'
            ])
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.reporterEmail == request.auth.token.email
-        && request.resource.data.status == 'pending_check'
+        && request.resource.data.status == 'pending_review'
         && request.resource.data.createdAt == request.time
         && request.resource.data.issueType in [
              'illegal_dumping', 'overflowing_bin', 'missed_collection',
@@ -81,20 +130,50 @@ service cloud.firestore {
         && request.resource.data.reporterName.size() <= 100
         && request.resource.data.lat is number
         && request.resource.data.lng is number
+        && request.resource.data.lat >= 0.8 && request.resource.data.lat <= 7.5
+        && request.resource.data.lng >= 99.5 && request.resource.data.lng <= 119.5
         && request.resource.data.accuracy is number
         && request.resource.data.accuracy <= 50
         && request.resource.data.isMocked == false
-        && request.resource.data.imagePath == 'reports/' + request.auth.uid + '/' + reportId + '.jpg'
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() > 1000
+        && request.resource.data.photo.size() < 900000
         && request.resource.data.aiCategory is string
         && request.resource.data.aiConfidence is number;
 
-      // Status hanya diubah oleh server
-      allow update, delete: if false;
+      // Admin buat keputusan (sekali sahaja, bukan report sendiri)
+      allow update: if isAdmin()
+        && resource.data.userId != request.auth.uid
+        && (
+          (
+            resource.data.status == 'pending_review'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'reviewNote', 'reviewedBy', 'reviewedAt', 'rewardPoints'])
+            && request.resource.data.status in ['verified', 'fake', 'rejected']
+            && request.resource.data.reviewedBy == request.auth.uid
+            && request.resource.data.reviewedAt == request.time
+            && request.resource.data.reviewNote is string
+            && request.resource.data.reviewNote.size() <= 300
+          )
+          ||
+          (
+            // Rekod status email lepas approve
+            resource.data.status == 'verified'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['emailStatus', 'sentTo', 'sentAt', 'emailError'])
+          )
+        );
+
+      allow delete: if false;
     }
 
-    // Server sahaja (client langsung tak boleh akses)
-    match /report_tokens/{id} { allow read, write: if false; }
+    // Server sahaja
     match /report_hashes/{id} { allow read, write: if false; }
-    match /authorities/{id}   { allow read, write: if false; }
+
+    // Admin boleh tengok senarai pihak berkenaan
+    match /authorities/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
   }
 }
