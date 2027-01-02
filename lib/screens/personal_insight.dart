@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../widgets/app_back_button.dart';
 
 class PersonalInsightScreen extends StatelessWidget {
   const PersonalInsightScreen({super.key});
@@ -40,7 +41,7 @@ class PersonalInsightScreen extends StatelessWidget {
     'Domestic': _CategoryInfo(
       teaser: 'Some food scraps can become compost.',
       icon: Icons.delete_outline,
-      color: Color(0xFF07875B),
+      color: Color(0xFF374151),
       ideas: [
         _Guide('Simple compost bin', [
           'Make air holes in a lidded container.',
@@ -93,6 +94,7 @@ class PersonalInsightScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Personal Insight'),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -193,28 +195,35 @@ class PersonalInsightScreen extends StatelessWidget {
                   return weekDayLetters[d.weekday - 1];
                 });
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Top stats row
-                      Row(
-                        children: [
-                          _statCard(Icons.qr_code_scanner, '$totalScans', 'Total Scans',
-                              const Color(0xFF07875B)),
-                          const SizedBox(width: 10),
-                          _statCard(Icons.calendar_today_outlined, '$thisWeek', 'This Week',
-                              const Color(0xFFD97706)),
-                        ],
+                      // Top stats: penuh sampai hujung screen
+                      Container(
+                        decoration: _fullBoxStyle(),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _statCard(Icons.qr_code_scanner, '$totalScans', 'Total Scans'),
+                              VerticalDivider(
+                                  width: 1, thickness: 1, color: Colors.grey.shade300),
+                              _statCard(Icons.calendar_today_outlined, '$thisWeek', 'This Week'),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 20),
 
-                      // Weekly bar chart
-                      _sectionTitle('Weekly Activity'),
+                      // Weekly bar chart: penuh sampai hujung screen
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _sectionTitle('Weekly Activity'),
+                      ),
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(16),
-                        decoration: _boxStyle(),
+                        decoration: _fullBoxStyle(),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -257,107 +266,115 @@ class PersonalInsightScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 20),
 
-                      // Category breakdown
-                      _sectionTitle('Category Breakdown'),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: _boxStyle(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Column(
-                          children: _categoryInfo.entries.map((entry) {
-                            final info = entry.value;
-                            final count = categoryCounts[entry.key] ?? 0;
-                            final pct = totalScans == 0 ? 0.0 : count / totalScans;
-                            final isTop = entry.key == topCategory;
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Category breakdown
+                            _sectionTitle('Category Breakdown'),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: _boxStyle(),
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(info.icon, color: info.color, size: 16),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        entry.key,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      if (isTop) ...[
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFDCF5E8),
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                          child: const Text(
-                                            'TOP',
-                                            style: TextStyle(
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF059669),
+                                children: _categoryInfo.entries.map((entry) {
+                                  final info = entry.value;
+                                  final count = categoryCounts[entry.key] ?? 0;
+                                  final pct = totalScans == 0 ? 0.0 : count / totalScans;
+                                  final isTop = entry.key == topCategory;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 14),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(info.icon, color: info.color, size: 16),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              entry.key,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w500,
+                                                fontSize: 13,
+                                              ),
                                             ),
+                                            if (isTop) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFDCF5E8),
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: const Text(
+                                                  'TOP',
+                                                  style: TextStyle(
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF059669),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            const Spacer(),
+                                            Text(
+                                              '$count scans  (${(pct * 100).toStringAsFixed(0)}%)',
+                                              style: TextStyle(
+                                                color: Colors.grey.shade500,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(4),
+                                          child: LinearProgressIndicator(
+                                            value: pct,
+                                            backgroundColor: Colors.grey.shade100,
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(info.color),
+                                            minHeight: 8,
                                           ),
                                         ),
                                       ],
-                                      const Spacer(),
-                                      Text(
-                                        '$count scans  (${(pct * 100).toStringAsFixed(0)}%)',
-                                        style: TextStyle(
-                                          color: Colors.grey.shade500,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: LinearProgressIndicator(
-                                      value: pct,
-                                      backgroundColor: Colors.grey.shade100,
-                                      valueColor:
-                                          AlwaysStoppedAnimation<Color>(info.color),
-                                      minHeight: 8,
                                     ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Clickable insights, most scanned first
-                      _sectionTitle('Your Insights'),
-                      const SizedBox(height: 12),
-                      ...sorted.map((entry) {
-                        final info = _categoryInfo[entry.key]!;
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          color: const Color(0xFFE8F6EF),
-                          child: ListTile(
-                            leading: Icon(info.icon, color: info.color),
-                            title: Text(
-                                '${info.hazardous ? '⚠️ ' : ''}${entry.key}'),
-                            subtitle:
-                                Text('${entry.value} scan(s) · ${info.teaser}'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => _detailPage(entry.key, info),
+                                  );
+                                }).toList(),
                               ),
                             ),
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 20),
+                            const SizedBox(height: 20),
+
+                            // Clickable insights, most scanned first
+                            _sectionTitle('Your Insights'),
+                            const SizedBox(height: 12),
+                            ...sorted.map((entry) {
+                              final info = _categoryInfo[entry.key]!;
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                color: const Color(0xFFE8F6EF),
+                                child: ListTile(
+                                  leading: Icon(info.icon, color: info.color),
+                                  title: Text(
+                                      '${info.hazardous ? '⚠️ ' : ''}${entry.key}'),
+                                  subtitle:
+                                      Text('${entry.value} scan(s) · ${info.teaser}'),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => _detailPage(entry.key, info),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                            const SizedBox(height: 20),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 );
@@ -371,6 +388,7 @@ class PersonalInsightScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: Text(category),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -395,14 +413,48 @@ class PersonalInsightScreen extends StatelessWidget {
     return Card(
       child: ExpansionTile(
         initiallyExpanded: expanded,
+        // Buang garisan divider atas & bawah bila kad dibuka
+        shape: const Border(),
+        collapsedShape: const Border(),
         title: Text(guide.title),
         children: [
           for (var i = 0; i < guide.steps.length; i++)
             ListTile(
-              leading: CircleAvatar(radius: 12, child: Text('${i + 1}')),
+              leading: _stepNumber(i + 1),
               title: Text(guide.steps[i]),
             ),
         ],
+      ),
+    );
+  }
+
+  // Nombor step: bulatan kuning gaya 2D (kuning cerah | kuning gelap)
+  Widget _stepNumber(int number) {
+    return Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFFFD84D),
+            Color(0xFFFFD84D),
+            Color(0xFFF9B916),
+            Color(0xFFF9B916),
+          ],
+          stops: [0.0, 0.5, 0.5, 1.0],
+        ),
+      ),
+      child: Text(
+        '$number',
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.bold,
+          color: Colors.black,
+        ),
       ),
     );
   }
@@ -426,32 +478,37 @@ class PersonalInsightScreen extends StatelessWidget {
     );
   }
 
-  Widget _statCard(IconData icon, String value, String label, Color color) {
+  // Kotak penuh: garisan atas dan bawah sahaja
+  BoxDecoration _fullBoxStyle() {
+    return BoxDecoration(
+      color: Colors.white,
+      border: Border.symmetric(
+        horizontal: BorderSide(color: Colors.grey.shade300),
+      ),
+    );
+  }
+
+  Widget _statCard(IconData icon, String value, String label) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.grey.shade100),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
         child: Column(
           children: [
-            Icon(icon, color: color, size: 26),
+            Icon(icon, color: Colors.black, size: 26),
             const SizedBox(height: 6),
             Text(
               value,
-              style: TextStyle(
+              style: const TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: color,
+                fontSize: 22,
+                color: Colors.black,
               ),
             ),
             Text(
               label,
-              style: TextStyle(
-                color: Colors.grey.shade500,
-                fontSize: 11,
+              style: const TextStyle(
+                color: Colors.black,
+                fontSize: 13,
               ),
             ),
           ],

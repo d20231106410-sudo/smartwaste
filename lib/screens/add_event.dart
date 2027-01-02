@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/info_banner.dart';
 
 class AddEventScreen extends StatefulWidget {
   const AddEventScreen({super.key});
@@ -235,6 +237,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Add Event'),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -252,168 +255,188 @@ class _AddEventScreenState extends State<AddEventScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.zero,
           children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F6EF),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Text(
-                'Promote your waste-related community event (recycling drive, '
-                'e-waste collection, gotong-royong, etc). Your event will be '
-                'shown after admin approval.',
-                style: TextStyle(color: Color(0xFF285B45), fontSize: 13, height: 1.4),
-              ),
+            const InfoBanner(
+              'Promote your waste-related community event (recycling drive, '
+              'e-waste collection, gotong-royong, etc). Your event will be '
+              'shown after admin approval.',
             ),
-            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 18),
 
-            _label('Event title'),
-            TextFormField(
-              controller: _title,
-              maxLength: 80,
-              decoration: _input('E.g. Recycling Drive Taman Desa'),
-              validator: (v) =>
-                  (v == null || v.trim().length < 5) ? 'At least 5 characters' : null,
-            ),
-
-            _label('Category'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: categories.map((c) {
-                final selected = _category == c;
-                return ChoiceChip(
-                  label: Text(c),
-                  selected: selected,
-                  selectedColor: green,
-                  showCheckmark: false,
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(color: Color(0xFFBCDDCC)),
-                  labelStyle: TextStyle(color: selected ? Colors.white : dark),
-                  onSelected: (_) => setState(() => _category = c),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-
-            _label('Description'),
-            TextFormField(
-              controller: _desc,
-              maxLines: 4,
-              maxLength: 500,
-              decoration: _input('What is the event about? What can people bring?'),
-              validator: (v) =>
-                  (v == null || v.trim().length < 20) ? 'At least 20 characters' : null,
-            ),
-
-            _label('Organizer'),
-            TextFormField(
-              controller: _organizer,
-              maxLength: 80,
-              decoration: _input('E.g. Persatuan Penduduk Taman Desa'),
-              validator: (v) =>
-                  (v == null || v.trim().length < 3) ? 'At least 3 characters' : null,
-            ),
-
-            _label('Date'),
-            Row(
-              children: [
-                Expanded(child: _dateButton('Start', _start, () => _pickDate(isStart: true))),
-                const SizedBox(width: 10),
-                Expanded(child: _dateButton('End', _end, () => _pickDate(isStart: false))),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            _label('Location'),
-            TextFormField(
-              controller: _location,
-              maxLength: 150,
-              decoration: _input('E.g. Dewan Orang Ramai Taman Desa, Kuala Lumpur'),
-              validator: (v) =>
-                  (v == null || v.trim().length < 5) ? 'Please enter the location' : null,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: green),
-                    onPressed: _locating ? null : _findFromAddress,
-                    icon: const Icon(Icons.search, size: 18),
-                    label: const Text('Find address'),
+                  _label('Event title'),
+                  TextFormField(
+                    controller: _title,
+                    maxLength: 80,
+                    decoration: _input('E.g. Recycling Drive Taman Desa'),
+                    validator: (v) =>
+                        (v == null || v.trim().length < 5) ? 'At least 5 characters' : null,
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: green),
-                    onPressed: _locating ? null : _useCurrentLocation,
-                    icon: const Icon(Icons.my_location, size: 18),
-                    label: const Text('I am here'),
+
+                  _label('Category'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: categories.map((c) {
+                      final selected = _category == c;
+                      return ChoiceChip(
+                        label: Text(c),
+                        selected: selected,
+                        selectedColor: _categoryColor(c),
+                        showCheckmark: false,
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFFBCDDCC)),
+                        labelStyle: TextStyle(color: selected ? Colors.white : dark),
+                        onSelected: (_) => setState(() => _category = c),
+                      );
+                    }).toList(),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                if (_locating)
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: green),
-                  )
-                else
-                  Icon(
-                    _lat != null ? Icons.check_circle : Icons.info_outline,
-                    size: 16,
-                    color: _lat != null ? green : Colors.grey,
+                  const SizedBox(height: 16),
+
+                  _label('Description'),
+                  TextFormField(
+                    controller: _desc,
+                    maxLines: 4,
+                    maxLength: 500,
+                    decoration: _input('What is the event about? What can people bring?'),
+                    validator: (v) =>
+                        (v == null || v.trim().length < 20) ? 'At least 20 characters' : null,
                   ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _locating
-                        ? 'Getting location...'
-                        : _lat != null
-                            ? 'Location set: ${_lat!.toStringAsFixed(5)}, ${_lng!.toStringAsFixed(5)}'
-                            : 'Location not set yet (needed for Get Directions)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _lat != null ? green : Colors.grey.shade600,
+
+                  _label('Organizer'),
+                  TextFormField(
+                    controller: _organizer,
+                    maxLength: 80,
+                    decoration: _input('E.g. Persatuan Penduduk Taman Desa'),
+                    validator: (v) =>
+                        (v == null || v.trim().length < 3) ? 'At least 3 characters' : null,
+                  ),
+
+                  _label('Date'),
+                  Row(
+                    children: [
+                      Expanded(child: _dateButton('Start', _start, () => _pickDate(isStart: true))),
+                      const SizedBox(width: 10),
+                      Expanded(child: _dateButton('End', _end, () => _pickDate(isStart: false))),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  _label('Location'),
+                  TextFormField(
+                    controller: _location,
+                    maxLength: 150,
+                    decoration: _input('E.g. Dewan Orang Ramai Taman Desa, Kuala Lumpur'),
+                    validator: (v) =>
+                        (v == null || v.trim().length < 5) ? 'Please enter the location' : null,
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black,
+                            side: const BorderSide(color: Colors.black),
+                          ),
+                          onPressed: _locating ? null : _findFromAddress,
+                          icon: const Icon(Icons.search, size: 18),
+                          label: const Text('Find address'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black,
+                            side: const BorderSide(color: Colors.black),
+                          ),
+                          onPressed: _locating ? null : _useCurrentLocation,
+                          icon: const Icon(Icons.my_location, size: 18),
+                          label: const Text('I am here'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      if (_locating)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: green),
+                        )
+                      else
+                        Icon(
+                          _lat != null ? Icons.check_circle : Icons.info_outline,
+                          size: 16,
+                          color: _lat != null ? green : Colors.grey,
+                        ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _locating
+                              ? 'Getting location...'
+                              : _lat != null
+                                  ? 'Location set: ${_lat!.toStringAsFixed(5)}, ${_lng!.toStringAsFixed(5)}'
+                                  : 'Location not set yet (needed for Get Directions)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _lat != null ? green : Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: _submitting ? null : _submit,
+                      icon: _submitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.send),
+                      label: Text(_submitting ? 'Submitting...' : 'Submit Event'),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: green,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed: _submitting ? null : _submit,
-                icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.send),
-                label: Text(_submitting ? 'Submitting...' : 'Submit Event'),
+                  const SizedBox(height: 24),
+                ],
               ),
             ),
-            const SizedBox(height: 24),
           ],
         ),
       ),
     );
+  }
+
+  // Warna kategori sama macam Home
+  Color _categoryColor(String category) {
+    switch (category) {
+      case 'Recyclable':
+        return const Color(0xFF059669);
+      case 'E-Waste':
+        return const Color(0xFF7C3AED);
+      case 'Bulky':
+        return const Color(0xFFD97706);
+      default: // Domestic
+        return const Color(0xFF374151);
+    }
   }
 
   Widget _label(String t) => Padding(
@@ -450,7 +473,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
         ),
         child: Row(
           children: [
-            const Icon(Icons.calendar_today, size: 16, color: green),
+            const Icon(Icons.calendar_today, size: 16, color: Colors.black),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -482,6 +505,7 @@ class MyEventsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('My Events'),
         backgroundColor: const Color(0xFF07875B),
         foregroundColor: Colors.white,

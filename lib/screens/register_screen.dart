@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'login_screen.dart';
+import '../widgets/app_back_button.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -23,8 +24,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
 
-  static const Color green = Color(0xFF07875B);
-  static const Color purple = Color.fromARGB(255, 67, 22, 202);
+  static const Color blue = Color(0xFF2563EB);
 
   @override
   void dispose() {
@@ -102,7 +102,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 },
                 child: const Text(
                   'OK',
-                  style: TextStyle(color: purple),
+                  style: TextStyle(color: blue),
                 ),
               ),
             ],
@@ -170,15 +170,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            color: green,
-          ),
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
-        ),
+        leading: const AppBackButton(light: true),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -310,10 +302,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: ElevatedButton(
                       onPressed: _isLoading ? null : _register,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: purple,
+                        backgroundColor: blue,
                         foregroundColor: Colors.white,
                         disabledBackgroundColor:
-                            purple.withValues(alpha: 0.5),
+                            blue.withValues(alpha: 0.5),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -358,7 +350,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         child: const Text(
                           'Login here',
                           style: TextStyle(
-                            color: Color.fromARGB(255, 22, 12, 169),
+                            color: blue,
                             fontWeight: FontWeight.bold,
                           ),
                         ),

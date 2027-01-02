@@ -81,6 +81,10 @@ flutter:
   #   - images/a_dot_ham.jpeg
        - assets/logo.png
        - assets/images/icon.png
+       - assets/images/google_signin.png
+       - assets/images/home_banner.jpg
+       - assets/images/logo_header.png
+       - assets/images/reward_pattern.png
        - assets/images/bulky.jpg
        - assets/images/ewaste.jpg
        - assets/images/domestic.jpg

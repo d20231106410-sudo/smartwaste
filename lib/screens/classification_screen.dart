@@ -14,6 +14,8 @@ import '../services/xai.dart';
 import '../widgets/scan_tips.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/info_banner.dart';
 
 class ClassificationScreen extends StatefulWidget {
 
@@ -348,16 +350,20 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
+                  onPressed: () async {
+                    final scanAgain = await Navigator.push<bool>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => XaiScreen(
-                          result: _lastResult!,
-                          xai: _xai!,
-                        ),
+                        builder: (_) =>
+                            XaiScreen(result: _lastResult!, xai: _xai!),
                       ),
                     );
+                    if (scanAgain != true || !mounted) return;
+                    Navigator.pop(context); // tutup kad result
+                    setState(() => _selectedImage = null);
+                    Future.delayed(const Duration(milliseconds: 200), () {
+                      if (mounted) _openCamera();
+                    });
                   },
                   icon: const Icon(Icons.psychology_alt_outlined),
                   label: Text('Why ${item?.name ?? category}? (Explainable AI)'),
@@ -553,176 +559,134 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('AI Waste Classification'),
         backgroundColor: green,
         foregroundColor: Colors.white,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(vertical: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Identify Your Waste',
-                style: TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF18352B),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Identify Your Waste',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF18352B),
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Take a photo of your item and we will identify the category.',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: Color(0xFF55625C),
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Take a photo of your waste item and our AI will identify its category.',
-                style: TextStyle(
-                  color: Colors.grey.shade700,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              // Image preview box
-              Container(
-                height: 250,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEDF1EF),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: _isClassifying
-                    ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            CircularProgressIndicator(
-                              color: Color(0xFF07875B),
-                            ),
-                            SizedBox(height: 12),
-                            Text('Classifying waste...'),
-                          ],
-                        ),
-                      )
-                    : _selectedImage == null
-                        ? Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.camera_alt_outlined,
-                                size: 65,
-                                color: Colors.grey.shade400,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Tap "Open Camera" to scan',
-                                style: TextStyle(color: Colors.grey.shade500),
-                              ),
-                            ],
-                          )
-                        : FutureBuilder<Uint8List>(
-                            future: _selectedImage!.readAsBytes(),
-                            builder: (context, snapshot) {
-                              if (snapshot.connectionState ==
-                                  ConnectionState.waiting) {
-                                return const Center(
-                                  child: CircularProgressIndicator(),
-                                );
-                              }
-                              if (snapshot.hasError || !snapshot.hasData) {
-                                return const Center(
-                                  child: Text('Unable to display image'),
-                                );
-                              }
-                              return Image.memory(
-                                snapshot.data!,
-                                fit: BoxFit.contain,
-                                width: double.infinity,
-                              );
-                            },
-                          ),
-              ),
-
               const SizedBox(height: 16),
 
-              ElevatedButton.icon(
-                onPressed: (_isPicking || _isClassifying) ? null : _openCamera,
-                icon: const Icon(Icons.camera_alt_outlined),
-                label: Text(_selectedImage == null ? 'Open Camera' : 'Scan Again'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: green,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                ),
+              const InfoBanner(
+                'Point your camera clearly at the waste item for '
+                'better classification results.',
+                horizontalPadding: 20,
               ),
+              const SizedBox(height: 20),
 
-              const SizedBox(height: 25),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Image preview box
+                    Container(
+                      height: 250,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEDF1EF),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: _isClassifying
+                          ? const Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  CircularProgressIndicator(
+                                    color: Color(0xFF07875B),
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text('Classifying waste...'),
+                                ],
+                              ),
+                            )
+                          : _selectedImage == null
+                              ? Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 65,
+                                      color: Colors.grey.shade400,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Tap "Open Camera" to scan',
+                                      style: TextStyle(color: Colors.grey.shade500),
+                                    ),
+                                  ],
+                                )
+                              : FutureBuilder<Uint8List>(
+                                  future: _selectedImage!.readAsBytes(),
+                                  builder: (context, snapshot) {
+                                    if (snapshot.connectionState ==
+                                        ConnectionState.waiting) {
+                                      return const Center(
+                                        child: CircularProgressIndicator(),
+                                      );
+                                    }
+                                    if (snapshot.hasError || !snapshot.hasData) {
+                                      return const Center(
+                                        child: Text('Unable to display image'),
+                                      );
+                                    }
+                                    return Image.memory(
+                                      snapshot.data!,
+                                      fit: BoxFit.contain,
+                                      width: double.infinity,
+                                    );
+                                  },
+                                ),
+                    ),
 
-              const Text(
-                'Waste Categories',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
+                    const SizedBox(height: 16),
 
-              Row(
-                children: [
-                  _categoryCard(Icons.delete_outline, 'Domestic'),
-                  const SizedBox(width: 8),
-                  _categoryCard(Icons.recycling, 'Recyclable'),
-                  const SizedBox(width: 8),
-                  _categoryCard(Icons.chair_outlined, 'Bulky'),
-                  const SizedBox(width: 8),
-                  _categoryCard(Icons.devices_outlined, 'E-waste'),
-                ],
-              ),
-              const SizedBox(height: 22),
-
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F6EF),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Text(
-                  'Point your camera clearly at the waste item for '
-                  'better classification results.',
-                  style: TextStyle(
-                    color: Color(0xFF285B45),
-                    height: 1.5,
-                  ),
+                    ElevatedButton.icon(
+                      onPressed: (_isPicking || _isClassifying) ? null : _openCamera,
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: Text(_selectedImage == null ? 'Open Camera' : 'Scan Again'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _categoryCard(IconData icon, String label) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: green, size: 25),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
         ),
       ),
     );

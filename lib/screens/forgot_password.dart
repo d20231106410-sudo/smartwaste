@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../widgets/app_back_button.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -15,8 +16,7 @@ class _ForgotPasswordScreenState
 
   bool _isLoading = false;
 
-  static const Color green = Color(0xFF07875B);
-  static const Color purple = Color.fromARGB(255, 67, 22, 202);
+  static const Color blue = Color(0xFF2563EB);
 
   Future<void> _resetPassword() async {
     final email = _emailController.text.trim();
@@ -55,7 +55,7 @@ class _ForgotPasswordScreenState
               },
               child: const Text(
                 'OK',
-                style: TextStyle(color: purple),
+                style: TextStyle(color: blue),
               ),
             ),
           ],
@@ -112,10 +112,7 @@ class _ForgotPasswordScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: green),
-          onPressed: () => Navigator.pop(context),
-        ),
+        leading: const AppBackButton(light: true),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -129,7 +126,7 @@ class _ForgotPasswordScreenState
                 const Icon(
                   Icons.lock_reset,
                   size: 75,
-                  color: green,
+                  color: blue,
                 ),
                 const SizedBox(height: 20),
                 const Text(
@@ -161,7 +158,7 @@ class _ForgotPasswordScreenState
                     hintText: 'Enter your registered email',
                     prefixIcon: const Icon(
                       Icons.email_outlined,
-                      color: green,
+                      color: Colors.black,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -174,7 +171,7 @@ class _ForgotPasswordScreenState
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _resetPassword,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: green,
+                      backgroundColor: blue,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -204,7 +201,7 @@ class _ForgotPasswordScreenState
                   child: const Text(
                     'Back to Login',
                     style: TextStyle(
-                      color: purple,
+                      color: blue,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

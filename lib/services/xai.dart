@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
@@ -33,14 +32,14 @@ class CategoryScore {
 
 class ClassificationResult {
   final String imagePath;
-  final img.Image resized; 
-  final Float32List input; 
+  final double aspectRatio; // lebar / tinggi gambar asal
+  final Float32List input; // input model, dipakai semula untuk findFocus
   final List<XaiPrediction> ranked; 
   final List<CategoryScore> categories; 
 
   ClassificationResult({
     required this.imagePath,
-    required this.resized,
+    required this.aspectRatio,
     required this.input,
     required this.ranked,
     required this.categories,
@@ -77,20 +76,29 @@ class ClassificationResult {
   }
 }
 
-class HeatmapResult {
-  final List<List<double>> grid; 
-  final Uint8List originalPng; 
-  final Uint8List overlayPng;
-  final String focusArea; 
-  final double coverage; 
+/// Bahagian gambar yang paling mempengaruhi AI (Occlusion Sensitivity).
+/// cx, cy dan radius ialah nisbah 0..1 daripada saiz gambar.
+class FocusResult {
+  final double cx;
+  final double cy;
+  final double radius;
+  final double before; // skor item, gambar penuh
+  final double after; // skor item bila bahagian ni ditutup
+  final WasteItem? newGuess; // tekaan AI kalau jawapan bertukar
 
-  HeatmapResult({
-    required this.grid,
-    required this.originalPng,
-    required this.overlayPng,
-    required this.focusArea,
-    required this.coverage,
+  const FocusResult({
+    required this.cx,
+    required this.cy,
+    required this.radius,
+    required this.before,
+    required this.after,
+    this.newGuess,
   });
+
+  double get drop => before - after;
+
+  /// Kurang 10% = tiada satu bahagian yang betul-betul menentukan
+  bool get hasFocus => drop >= 0.10;
 }
 
 class XaiService {
@@ -98,10 +106,11 @@ class XaiService {
   final List<String> labels;
 
   static const int size = 224;
-  static const int patch = 56;
-  static const int stride = 28; 
-  static const int cells = size ~/ stride;
-  static const double fillValue = 0.5; 
+
+  // findFocus: bulatan yang ditutup dan jarak setiap langkah (pixel)
+  static const int _coverRadius = 42;
+  static const int _coverStep = 28;
+  static const double _coverFill = 0.5; // kelabu
 
   XaiService({required this.interpreter, required this.labels}) {
 
@@ -125,6 +134,19 @@ class XaiService {
     final input = _toInput(resized);
     final scores = _predict(input);
 
+    final r = _rank(scores);
+
+    return ClassificationResult(
+      imagePath: imagePath,
+      aspectRatio: upright.width / upright.height,
+      input: input,
+      ranked: r.ranked,
+      categories: r.categories,
+    );
+  }
+
+  ({List<XaiPrediction> ranked, List<CategoryScore> categories}) _rank(
+      List<double> scores) {
     final ranked = <XaiPrediction>[];
     final catSum = <WasteCategory, double>{};
     for (int i = 0; i < scores.length; i++) {
@@ -145,147 +167,68 @@ class XaiService {
         .toList()
       ..sort((a, b) => b.score.compareTo(a.score));
 
-    return ClassificationResult(
-      imagePath: imagePath,
-      resized: resized,
-      input: input,
-      ranked: ranked,
-      categories: categories,
-    );
+    return (ranked: ranked, categories: categories);
   }
 
-  Future<HeatmapResult> explain(
+  /// Tutup gambar sikit demi sikit dengan satu bulatan, dan cari bahagian
+  /// yang paling banyak menurunkan skor item. Return null kalau dibatalkan.
+  Future<FocusResult?> findFocus(
     ClassificationResult result, {
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
-    final classIndex = result.top.index;
-    final baseScore = result.top.score;
-
-    final sum = List.generate(cells, (_) => List.filled(cells, 0.0));
-    final count = List.generate(cells, (_) => List.filled(cells, 0));
-
-    final positions = (size - patch) ~/ stride + 1; // 7
-    final total = positions * positions; // 49 kali run
+    final itemIndex = result.top.index;
     final work = Float32List(result.input.length);
-    int done = 0;
+    const last = size - _coverRadius;
+    final steps = (last - _coverRadius) ~/ _coverStep + 1; // 6
+    final total = steps * steps; // 36 kali run
 
-    for (int py = 0; py < positions; py++) {
-      for (int px = 0; px < positions; px++) {
+    List<double>? bestScores;
+    int bestX = 0, bestY = 0, done = 0;
+
+    for (int cy = _coverRadius; cy <= last; cy += _coverStep) {
+      for (int cx = _coverRadius; cx <= last; cx += _coverStep) {
+        if (isCancelled?.call() ?? false) return null;
 
         work.setAll(0, result.input);
-        final x0 = px * stride;
-        final y0 = py * stride;
-        for (int y = y0; y < y0 + patch; y++) {
-          for (int x = x0; x < x0 + patch; x++) {
+        for (int y = cy - _coverRadius; y < cy + _coverRadius; y++) {
+          for (int x = cx - _coverRadius; x < cx + _coverRadius; x++) {
+            final dx = x - cx, dy = y - cy;
+            if (dx * dx + dy * dy > _coverRadius * _coverRadius) continue;
             final idx = (y * size + x) * 3;
-            work[idx] = fillValue;
-            work[idx + 1] = fillValue;
-            work[idx + 2] = fillValue;
+            work[idx] = _coverFill;
+            work[idx + 1] = _coverFill;
+            work[idx + 2] = _coverFill;
           }
         }
 
-        final newScore = _predict(work)[classIndex];
-        final drop = math.max(0.0, baseScore - newScore);
-
-        final cs = patch ~/ stride;
-        for (int cy = py; cy < py + cs; cy++) {
-          for (int cx = px; cx < px + cs; cx++) {
-            sum[cy][cx] += drop;
-            count[cy][cx]++;
-          }
+        final scores = _predict(work);
+        if (bestScores == null || scores[itemIndex] < bestScores[itemIndex]) {
+          bestScores = scores;
+          bestX = cx;
+          bestY = cy;
         }
 
         done++;
         onProgress?.call(done / total);
-        // Bagi UI peluang update (spinner tak freeze)
-        await Future.delayed(Duration.zero);
+        // Bagi UI peluang update (page tak freeze)
+        await Future<void>.delayed(const Duration(milliseconds: 1));
       }
     }
 
-    final grid = List.generate(cells, (_) => List.filled(cells, 0.0));
-    double maxVal = 0;
-    for (int y = 0; y < cells; y++) {
-      for (int x = 0; x < cells; x++) {
-        grid[y][x] = count[y][x] == 0 ? 0.0 : sum[y][x] / count[y][x];
-        maxVal = math.max(maxVal, grid[y][x]);
-      }
-    }
-    if (maxVal > 0) {
-      for (int y = 0; y < cells; y++) {
-        for (int x = 0; x < cells; x++) {
-          grid[y][x] /= maxVal;
-        }
-      }
-    }
+    // Jawapan AI bila bahagian tu ditutup (cara pilih sama macam classify)
+    final covered = _rank(bestScores!);
+    final topCategory = covered.categories.first.category;
+    final guess = covered.ranked.firstWhere((p) => p.category == topCategory);
 
-    return HeatmapResult(
-      grid: grid,
-      originalPng: Uint8List.fromList(img.encodePng(result.resized)),
-      overlayPng: _buildOverlay(result.resized, grid),
-      focusArea: _focusArea(grid),
-      coverage: _coverage(grid),
+    return FocusResult(
+      cx: bestX / size,
+      cy: bestY / size,
+      radius: _coverRadius / size,
+      before: result.top.score,
+      after: bestScores[itemIndex],
+      newGuess: guess.index == itemIndex ? null : guess.item,
     );
-  }
-
-  static List<String> buildReasons(
-    ClassificationResult r, [
-    HeatmapResult? heat,
-  ]) {
-    final item = r.top.item;
-    final cat = r.topCategory.category;
-    final profile = item.xai;
-    final reasons = <String>[
-      item.xaiReason,
-      '${item.name} belongs to the ${cat.name} category.',
-    ];
-
-    if (heat != null) {
-      reasons.add(
-        'The highlighted area (${heat.focusArea}) influenced this decision the most.',
-      );
-      if (heat.coverage < 0.25) {
-        reasons.add('The AI focused on a small, specific part of the image.');
-      } else if (heat.coverage > 0.6) {
-        reasons.add('The AI looked at most of the image to decide.');
-      }
-    }
-
-    final second = r.second;
-    if (second != null && second.score >= 0.05) {
-      final why = profile.notThis[second.modelLabel.toLowerCase()];
-      if (why != null) reasons.add(why);
-    }
-
-    // Confidence Level
-    final pct = r.topCategory.percent;
-    switch (r.confidenceLevel) {
-      case 'High':
-        reasons.add('The AI is very confident this is ${cat.name} ($pct).');
-        break;
-      case 'Medium':
-        reasons.add('The AI is fairly confident this is ${cat.name} ($pct).');
-        break;
-      default:
-        reasons.add(
-          'The AI is not very sure ($pct). ${profile.photoTip}',
-        );
-    }
-
-    // AI keliru antara 2 category
-    if (r.isConfused) {
-      final sc = r.secondCategory!;
-      reasons.add(
-        'It also looks a bit like ${sc.category.name} (${sc.percent}), '
-        'so double-check before disposing.',
-      );
-    } else if (r.isItemConfused) {
-
-      reasons.add(
-        'It could also be ${second!.item.name} (${second.percent}), '
-        'but both are ${cat.name}, so the disposal method is the same.',
-      );
-    }
-    return reasons;
   }
 
   Float32List _toInput(img.Image resized) {
@@ -306,73 +249,5 @@ class XaiService {
     final output = [List<double>.filled(labels.length, 0.0)];
     interpreter.run(input.buffer, output);
     return List<double>.from(output[0]);
-  }
-
-  double _sample(List<List<double>> g, double fx, double fy) {
-    fx = fx.clamp(0.0, cells - 1.0).toDouble();
-    fy = fy.clamp(0.0, cells - 1.0).toDouble();
-    final x0 = fx.floor(), y0 = fy.floor();
-    final x1 = math.min(x0 + 1, cells - 1), y1 = math.min(y0 + 1, cells - 1);
-    final tx = fx - x0, ty = fy - y0;
-    final top = g[y0][x0] * (1 - tx) + g[y0][x1] * tx;
-    final bot = g[y1][x0] * (1 - tx) + g[y1][x1] * tx;
-    return top * (1 - ty) + bot * ty;
-  }
-  Uint8List _buildOverlay(img.Image base, List<List<double>> grid) {
-    final out = img.Image.from(base);
-    for (int y = 0; y < size; y++) {
-      for (int x = 0; x < size; x++) {
-        final v = _sample(
-          grid,
-          (x + 0.5) / stride - 0.5,
-          (y + 0.5) / stride - 0.5,
-        );
-        if (v < 0.15) continue;
-
-        final a = v * 0.65; 
-        final cr = 255 + (229 - 255) * v;
-        final cg = 235 + (57 - 235) * v;
-        final cb = 59 + (53 - 59) * v;
-
-        final p = base.getPixel(x, y);
-        out.setPixelRgb(
-          x,
-          y,
-          (p.r * (1 - a) + cr * a).round(),
-          (p.g * (1 - a) + cg * a).round(),
-          (p.b * (1 - a) + cb * a).round(),
-        );
-      }
-    }
-    return Uint8List.fromList(img.encodePng(out));
-  }
-
-  String _focusArea(List<List<double>> g) {
-    int bx = 0, by = 0;
-    double best = -1;
-    for (int y = 0; y < cells; y++) {
-      for (int x = 0; x < cells; x++) {
-        if (g[y][x] > best) {
-          best = g[y][x];
-          bx = x;
-          by = y;
-        }
-      }
-    }
-    const rows = ['top', 'middle', 'bottom'];
-    const cols = ['left', 'centre', 'right'];
-    final r = rows[(by * 3) ~/ cells];
-    final c = cols[(bx * 3) ~/ cells];
-    if (r == 'middle' && c == 'centre') return 'centre';
-    return '$r-$c';
-  }
-  double _coverage(List<List<double>> g) {
-    int n = 0;
-    for (final row in g) {
-      for (final v in row) {
-        if (v >= 0.5) n++;
-      }
-    }
-    return n / (cells * cells);
   }
 }

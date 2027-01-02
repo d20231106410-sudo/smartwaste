@@ -7,6 +7,7 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 import '../services/report.dart';
 import '../services/xai.dart';
 import 'my_reports_screen.dart';
+import '../widgets/app_back_button.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -223,6 +224,7 @@ class _ReportScreenState extends State<ReportScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Report Waste Issue'),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -344,155 +346,166 @@ class _ReportScreenState extends State<ReportScreen> {
     final canSubmit = _imagePath != null && _position != null && _agree && !_submitting;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // How it works
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE8F6EF),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Column(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('How it works',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: dark)),
-                SizedBox(height: 6),
-                Text(
-                  '1. Snap a live photo of the issue\n'
-                  '2. System checks your photo, location and account\n'
-                  '3. SmartWaste admin reviews your report\n'
-                  '4. Verified → emailed to the relevant authority and you earn ${ReportService.rewardPoints} points',
-                  style: TextStyle(color: Color(0xFF285B45), fontSize: 13, height: 1.5),
+                // How it works
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F6EF),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('How it works',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: dark)),
+                      SizedBox(height: 6),
+                      Text(
+                        '1. Snap a live photo of the issue\n'
+                        '2. System checks your photo, location and account\n'
+                        '3. SmartWaste admin reviews your report\n'
+                        '4. Verified → emailed to the relevant authority and you earn ${ReportService.rewardPoints} points',
+                        style: TextStyle(color: Color(0xFF285B45), fontSize: 13, height: 1.5),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  'Reports left today: ${ReportService.maxReportsPerDay - _todayCount}/${ReportService.maxReportsPerDay}',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                ),
+                const SizedBox(height: 16),
+
+                // 1. Photo
+                _sectionTitle('1. Photo of the issue'),
+                GestureDetector(
+                  onTap: _submitting ? null : _takePhoto,
+                  child: Container(
+                    height: 210,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFBCDDCC), width: 1.5),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _imagePath == null
+                        ? const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.photo_camera_outlined, size: 48, color: Colors.black),
+                              SizedBox(height: 8),
+                              Text('Tap to take a photo',
+                                  style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
+                              SizedBox(height: 4),
+                              Text('Camera only — gallery photos are not allowed',
+                                  style: TextStyle(color: Colors.black, fontSize: 12)),
+                            ],
+                          )
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.file(File(_imagePath!), fit: BoxFit.cover),
+                              Positioned(
+                                right: 10,
+                                bottom: 10,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.refresh, color: Colors.white, size: 16),
+                                      SizedBox(width: 4),
+                                      Text('Retake', style: TextStyle(color: Colors.white, fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+                if (_imagePath != null) ...[
+                  const SizedBox(height: 10),
+                  _locationChip(),
+                  const SizedBox(height: 6),
+                  _aiChip(),
+                ],
+                const SizedBox(height: 20),
+
+                // 2. Issue type
+                _sectionTitle('2. Type of issue'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ReportService.issueTypes.map((t) {
+                    final selected = _issueType == t.id;
+                    return ChoiceChip(
+                      avatar: Icon(t.icon, size: 18, color: selected ? Colors.white : green),
+                      label: Text(t.label),
+                      selected: selected,
+                      selectedColor: green,
+                      labelStyle: TextStyle(color: selected ? Colors.white : dark, fontSize: 12),
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: Color(0xFFBCDDCC)),
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _issueType = t.id),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 20),
+
+                // 3. Description
+                _sectionTitle('3. Description'),
+                TextField(
+                  controller: _descController,
+                  maxLines: 4,
+                  maxLength: 1000,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _inputDecoration(
+                    'Describe the issue (min ${ReportService.minDescription} characters). '
+                    'E.g. Pile of old furniture dumped beside the road for 3 days.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // 4. Landmark
+                _sectionTitle('4. Landmark (optional)'),
+                TextField(
+                  controller: _noteController,
+                  maxLength: 150,
+                  decoration: _inputDecoration('E.g. Behind Block D, near the bus stop'),
+                ),
+                const SizedBox(height: 8),
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Reports left today: ${ReportService.maxReportsPerDay - _todayCount}/${ReportService.maxReportsPerDay}',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-          ),
-          const SizedBox(height: 16),
 
-          // 1. Photo
-          _sectionTitle('1. Photo of the issue'),
-          GestureDetector(
-            onTap: _submitting ? null : _takePhoto,
-            child: Container(
-              height: 210,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFBCDDCC), width: 1.5),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: _imagePath == null
-                  ? const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.photo_camera_outlined, size: 48, color: green),
-                        SizedBox(height: 8),
-                        Text('Tap to take a photo',
-                            style: TextStyle(color: green, fontWeight: FontWeight.w600)),
-                        SizedBox(height: 4),
-                        Text('Camera only — gallery photos are not allowed',
-                            style: TextStyle(color: Colors.grey, fontSize: 11)),
-                      ],
-                    )
-                  : Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.file(File(_imagePath!), fit: BoxFit.cover),
-                        Positioned(
-                          right: 10,
-                          bottom: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.refresh, color: Colors.white, size: 16),
-                                SizedBox(width: 4),
-                                Text('Retake', style: TextStyle(color: Colors.white, fontSize: 12)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-          if (_imagePath != null) ...[
-            const SizedBox(height: 10),
-            _locationChip(),
-            const SizedBox(height: 6),
-            _aiChip(),
-          ],
-          const SizedBox(height: 20),
-
-          // 2. Issue type
-          _sectionTitle('2. Type of issue'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: ReportService.issueTypes.map((t) {
-              final selected = _issueType == t.id;
-              return ChoiceChip(
-                avatar: Icon(t.icon, size: 18, color: selected ? Colors.white : green),
-                label: Text(t.label),
-                selected: selected,
-                selectedColor: green,
-                labelStyle: TextStyle(color: selected ? Colors.white : dark, fontSize: 12),
-                backgroundColor: Colors.white,
-                side: const BorderSide(color: Color(0xFFBCDDCC)),
-                showCheckmark: false,
-                onSelected: (_) => setState(() => _issueType = t.id),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 20),
-
-          // 3. Description
-          _sectionTitle('3. Description'),
-          TextField(
-            controller: _descController,
-            maxLines: 4,
-            maxLength: 1000,
-            onChanged: (_) => setState(() {}),
-            decoration: _inputDecoration(
-              'Describe the issue (min ${ReportService.minDescription} characters). '
-              'E.g. Pile of old furniture dumped beside the road for 3 days.',
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // 4. Landmark
-          _sectionTitle('4. Landmark (optional)'),
-          TextField(
-            controller: _noteController,
-            maxLength: 150,
-            decoration: _inputDecoration('E.g. Behind Block D, near the bus stop'),
-          ),
-          const SizedBox(height: 8),
-
-          // Agreement
+          // Agreement: penuh sampai hujung screen
           Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF7ED),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFED7AA)),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFF7ED),
+              border: Border.symmetric(
+                horizontal: BorderSide(color: Color(0xFFFED7AA)),
+              ),
             ),
             child: CheckboxListTile(
               value: _agree,
-              activeColor: green,
+              activeColor: const Color(0xFF2563EB),
+              checkColor: Colors.white,
+              side: const BorderSide(color: Color(0xFF2563EB), width: 2),
               controlAffinity: ListTileControlAffinity.leading,
               onChanged: (v) => setState(() => _agree = v ?? false),
               title: const Text(
@@ -503,30 +516,38 @@ class _ReportScreenState extends State<ReportScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 20),
 
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: green,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: Colors.grey.shade300,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: canSubmit ? _submit : null,
-              icon: _submitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.send),
-              label: Text(_submitting ? 'Submitting...' : 'Submit Report'),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: Colors.grey.shade300,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: canSubmit ? _submit : null,
+                    icon: _submitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.send),
+                    label: Text(_submitting ? 'Submitting...' : 'Submit Report'),
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
         ],
       ),
     );

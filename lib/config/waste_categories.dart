@@ -47,8 +47,8 @@ class WasteCategories {
       name: 'Domestic',
       title: 'Domestic Waste',
       icon: Icons.delete_outline,
-      color: Color(0xFF07875B),
-      bg: Color(0xFFE8F4EC),
+      color: Color(0xFF374151),
+      bg: Color(0xFFE5E7EB),
       binTip: 'Place in the general waste bin (black bin).',
       description:
           'Everyday household waste that cannot be recycled or composted. These items go to landfill, so try to reduce them.',

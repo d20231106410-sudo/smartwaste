@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../widgets/app_back_button.dart';
 
 class DisposalFinderScreen extends StatefulWidget {
   final String? wasteCategory;
@@ -38,8 +39,8 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
     },
     'Domestic': {
       'icon': Icons.delete_outline,
-      'color': Color(0xFF07875B),
-      'bg': Color(0xFFE8F4EC),
+      'color': Color(0xFF374151),
+      'bg': Color(0xFFE5E7EB),
     },
     'Bulky': {
       'icon': Icons.weekend_outlined,
@@ -52,6 +53,15 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
       'bg': Color(0xFFECE8FA),
     },
   };
+
+  // Terima juga 'Bulky Waste', 'e-waste' dan seumpamanya
+  static Map<String, dynamic> _styleFor(String category) {
+    final c = category.toLowerCase();
+    if (c.contains('recycl')) return _styleByCategory['Recyclable']!;
+    if (c.contains('e-waste') || c.contains('ewaste')) return _styleByCategory['E-Waste']!;
+    if (c.contains('bulky')) return _styleByCategory['Bulky']!;
+    return _styleByCategory['Domestic']!;
+  }
 
   @override
   void initState() {
@@ -77,8 +87,7 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
       final points = snapshot.docs.map((doc) {
         final data = doc.data();
         final categories = List<String>.from(data['categories'] ?? []);
-        final style = _styleByCategory[categories.isNotEmpty ? categories.first : 'Domestic'] ??
-            _styleByCategory['Domestic']!;
+        final style = _styleFor(categories.isNotEmpty ? categories.first : 'Domestic');
 
         return <String, dynamic>{
           'id': doc.id,
@@ -334,14 +343,14 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: green.withOpacity(0.1),
+                                        color: _styleFor(cat)['bg'] as Color,
                                         borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: Text(
                                         cat,
-                                        style: const TextStyle(
-                                          color: green,
-                                          fontSize: 10,
+                                        style: TextStyle(
+                                          color: _styleFor(cat)['color'] as Color,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -355,7 +364,7 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                         decoration: BoxDecoration(
-                          color: green,
+                          color: const Color(0xFFFFCF33),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -363,9 +372,9 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                               ? '${(dist * 1000).toStringAsFixed(0)}m'
                               : '${dist.toStringAsFixed(1)}km',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: Colors.black,
                             fontWeight: FontWeight.bold,
-                            fontSize: 11,
+                            fontSize: 12,
                           ),
                         ),
                       ),
@@ -384,11 +393,10 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                             : () => _callPhone(point['phone']),
                         icon: const Icon(Icons.phone, size: 16),
                         label: const Text('Call'),
-                        style: TextButton.styleFrom(foregroundColor: Colors.grey),
+                        style: TextButton.styleFrom(foregroundColor: Colors.black),
                       ),
                     ),
                     Expanded(
-                      flex: 2,
                       child: ElevatedButton.icon(
                         onPressed: () =>
                             _openGoogleMaps(point['lat'], point['lng'], point['name']),
@@ -419,6 +427,7 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Disposal Finder'),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -432,10 +441,9 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
       ),
       body: Column(
         children: [
-          // Location status bar
-          Container(
-            color: green,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          // Status lokasi (di luar header)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Row(
               children: [
                 Icon(
@@ -444,7 +452,7 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                       : _errorMessage.isNotEmpty
                           ? Icons.location_off
                           : Icons.my_location,
-                  color: Colors.white,
+                  color: Colors.black,
                   size: 18,
                 ),
                 const SizedBox(width: 8),
@@ -455,9 +463,13 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                         : _errorMessage.isNotEmpty
                             ? _errorMessage
                             : _userPosition != null
-                                ? 'Location found — showing nearest points first'
+                                ? 'Showing nearest points based on your location'
                                 : 'Tap refresh to get location',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -479,7 +491,8 @@ class _DisposalFinderScreenState extends State<DisposalFinderScreen> {
                       label: Text(c),
                       selected: selected,
                       onSelected: (_) => setState(() => _selectedCategory = c),
-                      selectedColor: green,
+                      selectedColor:
+                          c == 'All' ? green : _styleFor(c)['color'] as Color,
                       checkmarkColor: Colors.white,
                       labelStyle: TextStyle(
                         color: selected ? Colors.white : Colors.black87,

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../widgets/app_back_button.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -40,8 +41,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
       default: // Domestic
         return {
           'icon': Icons.delete_outline,
-          'color': const Color(0xFF07875B),
-          'bg': const Color(0xFFE8F4EC),
+          'color': const Color(0xFF374151),
+          'bg': const Color(0xFFE5E7EB),
         };
     }
   }
@@ -76,7 +77,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
-        title: const Text('Scan History'),
+        leading: const AppBackButton(),
+        title: const Text('History'),
         backgroundColor: green,
         foregroundColor: Colors.white,
       ),
@@ -338,7 +340,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.15),
+          color: const Color(0xFF044A34), // hijau gelap
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
@@ -359,8 +361,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 Text(
                   label,
                   style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
+                    color: Colors.white,
+                    fontSize: 12,
                   ),
                 ),
               ],

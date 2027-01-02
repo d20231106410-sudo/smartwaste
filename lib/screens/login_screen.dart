@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'register_screen.dart';
 import 'forgot_password.dart';
 import 'home_screen.dart';
+import '../widgets/app_back_button.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -19,7 +20,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
 
   static const Color green = Color(0xFF07875B);
-  static const Color purple = Color.fromARGB(255, 67, 22, 202);
+  static const Color blue = Color(0xFF2563EB);
 
   // Email belum verify -> tak boleh masuk
   Future<void> _showNotVerifiedDialog(User? user) async {
@@ -187,13 +188,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            color: green,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
+        leading: const AppBackButton(light: true),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -294,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _login,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: purple,
+                      backgroundColor: blue,
                         foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -335,7 +330,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: const Text(
                         'Register now',
                         style: TextStyle(
-                          color: purple,
+                          color: blue,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

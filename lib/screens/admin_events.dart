@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../widgets/app_back_button.dart';
 
 class AdminEventsScreen extends StatelessWidget {
   const AdminEventsScreen({super.key});
@@ -13,6 +14,7 @@ class AdminEventsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Pending Events'),
         backgroundColor: green,
         foregroundColor: Colors.white,

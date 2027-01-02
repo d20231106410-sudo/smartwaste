@@ -8,6 +8,7 @@ import '../services/favourite.dart';
 import '../services/report.dart';
 import 'add_event.dart';
 import 'admin_events.dart';
+import '../widgets/app_back_button.dart';
 
 const String _collection = 'community_alerts';
 
@@ -99,16 +100,18 @@ class CommunityAlerts {
 }
 
 ({IconData icon, Color color, Color bg}) _catStyle(String category) {
-  switch (category) {
-    case 'Recyclable':
-      return (icon: Icons.recycling, color: const Color(0xFF059669), bg: const Color(0xFFDCF5E8));
-    case 'E-Waste':
-      return (icon: Icons.devices_outlined, color: const Color(0xFF7C3AED), bg: const Color(0xFFECE8FA));
-    case 'Bulky':
-      return (icon: Icons.weekend_outlined, color: const Color(0xFFD97706), bg: const Color(0xFFFFF0DB));
-    default:
-      return (icon: Icons.delete_outline, color: const Color(0xFF07875B), bg: const Color(0xFFE8F4EC));
+  // Terima juga 'Bulky Waste', 'e-waste', 'recyclable' dan seumpamanya
+  final c = category.toLowerCase();
+  if (c.contains('recycl')) {
+    return (icon: Icons.recycling, color: const Color(0xFF059669), bg: const Color(0xFFDCF5E8));
   }
+  if (c.contains('e-waste') || c.contains('ewaste') || c.contains('electronic')) {
+    return (icon: Icons.devices_outlined, color: const Color(0xFF7C3AED), bg: const Color(0xFFECE8FA));
+  }
+  if (c.contains('bulky')) {
+    return (icon: Icons.weekend_outlined, color: const Color(0xFFD97706), bg: const Color(0xFFFFF0DB));
+  }
+  return (icon: Icons.delete_outline, color: const Color(0xFF374151), bg: const Color(0xFFE5E7EB));
 }
 
 Color _statusColor(String status) {
@@ -181,7 +184,11 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: const Icon(Icons.event_available, color: green, size: 40),
-        title: const Text('Add to Google Calendar?'),
+        title: const Text(
+          'Add to Google Calendar?',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+        ),
         content: const Text(
           'Allow SmartWaste to add your favourite events to your Google Calendar '
           'so you get reminders 1 day and 1 hour before the event.\n\n'
@@ -230,9 +237,16 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
       final off = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Google Calendar sync is ON'),
+          title: const Text(
+            'Google Calendar sync is ON',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          ),
           content: const Text(
-              'New favourite events are added to your Google Calendar. Turn it off?'),
+            'New favourite events are added to your Google Calendar. Turn it off?',
+            textAlign: TextAlign.center,
+          ),
+          actionsAlignment: MainAxisAlignment.spaceEvenly,
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -420,17 +434,25 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: green,
-        foregroundColor: Colors.white,
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const AddEventScreen()),
+      floatingActionButton: SizedBox(
+        height: 42,
+        child: FloatingActionButton.extended(
+          backgroundColor: const Color(0xFF2563EB),
+          foregroundColor: Colors.white,
+          elevation: 2,
+          extendedPadding: const EdgeInsets.symmetric(horizontal: 14),
+          extendedIconLabelSpacing: 6,
+          extendedTextStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AddEventScreen()),
+          ),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('Add Event'),
         ),
-        icon: const Icon(Icons.add),
-        label: const Text('Add Event'),
       ),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Community Alerts'),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -477,11 +499,9 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
       ),
       body: Column(
         children: [
-          // Location status bar
-          Container(
-            width: double.infinity,
-            color: green,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          // Status lokasi (di luar header)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: Row(
               children: [
                 Icon(
@@ -490,7 +510,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                       : _locationError.isNotEmpty
                           ? Icons.location_off
                           : Icons.my_location,
-                  color: Colors.white,
+                  color: Colors.black,
                   size: 18,
                 ),
                 const SizedBox(width: 8),
@@ -500,8 +520,12 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                         ? 'Getting your location...'
                         : _locationError.isNotEmpty
                             ? _locationError
-                            : 'Showing all events — nearest first',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                            : 'Showing all events near you',
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -538,7 +562,7 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                         color: green,
                         onRefresh: _getLocation,
                         child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
                           itemCount: events.length,
                           itemBuilder: (_, i) => _buildCard(events[i]),
                         ),
@@ -661,8 +685,8 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
                         icon: const Icon(Icons.info_outline, size: 16),
                         label: const Text('See more'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: green,
-                          side: const BorderSide(color: green),
+                          foregroundColor: Colors.black,
+                          side: const BorderSide(color: Colors.black),
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10)),
@@ -698,15 +722,15 @@ class _CommunityAlertScreenState extends State<CommunityAlertScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: green,
+        color: const Color(0xFFFFCF33),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         dist < 1 ? '${(dist * 1000).toStringAsFixed(0)}m' : '${dist.toStringAsFixed(1)}km',
         style: const TextStyle(
-          color: Colors.white,
+          color: Colors.black,
           fontWeight: FontWeight.bold,
-          fontSize: 11,
+          fontSize: 12,
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/report.dart';
+import '../widgets/app_back_button.dart';
 
 class MyReportsScreen extends StatelessWidget {
   const MyReportsScreen({super.key});
@@ -16,6 +17,7 @@ class MyReportsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('My Reports & Rewards'),
         backgroundColor: green,
         foregroundColor: Colors.white,
@@ -23,16 +25,22 @@ class MyReportsScreen extends StatelessWidget {
       body: user == null
           ? const Center(child: Text('Please log in to view your reports.'))
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.only(bottom: 16),
               children: [
-                _rewardCard(user.uid),
+                _rewardCard(user.uid), // penuh sampai hujung screen
                 const SizedBox(height: 20),
-                const Text(
-                  'Report History',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: dark),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'Report History',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: dark),
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _reportList(user.uid),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _reportList(user.uid),
+                ),
               ],
             ),
     );
@@ -54,14 +62,20 @@ class MyReportsScreen extends StatelessWidget {
             : ((points - badge.minPoints) / (next.minPoints - badge.minPoints)).clamp(0.0, 1.0);
 
         return Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF07875B), Color(0xFF059669)],
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          // Hijau gelap sikit supaya nampak beza dengan header
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF056043), Color(0xFF07875B)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(18),
+            // Corak icon report & reward, nipis je supaya tulisan jelas
+            image: DecorationImage(
+              image: AssetImage('assets/images/reward_pattern.png'),
+              fit: BoxFit.cover,
+              opacity: 0.16,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,7 +88,7 @@ class MyReportsScreen extends StatelessWidget {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(Icons.military_tech, color: badge.color, size: 30),
+                    child: Icon(Icons.military_tech, color: badge.color, size: 46),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -88,7 +102,7 @@ class MyReportsScreen extends StatelessWidget {
                         ),
                         Text(
                           '$verified verified report${verified == 1 ? '' : 's'}',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
                         ),
                       ],
                     ),
@@ -101,19 +115,19 @@ class MyReportsScreen extends StatelessWidget {
                         style: const TextStyle(
                             color: Colors.white, fontWeight: FontWeight.bold, fontSize: 26),
                       ),
-                      const Text('points', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      const Text('points', style: TextStyle(color: Colors.white, fontSize: 12)),
                     ],
                   ),
                 ],
               ),
               const SizedBox(height: 14),
               ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
                 child: LinearProgressIndicator(
                   value: progress,
-                  minHeight: 8,
-                  backgroundColor: Colors.white24,
-                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                  minHeight: 12,
+                  backgroundColor: const Color(0xFFBFE9D5),
+                  valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFFFD21F)),
                 ),
               ),
               const SizedBox(height: 6),

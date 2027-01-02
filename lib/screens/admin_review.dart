@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/report.dart';
+import '../widgets/app_back_button.dart';
 
 class AdminReviewScreen extends StatelessWidget {
   const AdminReviewScreen({super.key});
@@ -16,6 +17,7 @@ class AdminReviewScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: const Color(0xFFF7FAF8),
         appBar: AppBar(
+          leading: const AppBackButton(),
           title: const Text('Review Reports'),
           backgroundColor: green,
           foregroundColor: Colors.white,
@@ -195,6 +197,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: Text('Report #${widget.reportId.substring(0, 8).toUpperCase()}'),
         backgroundColor: green,
         foregroundColor: Colors.white,

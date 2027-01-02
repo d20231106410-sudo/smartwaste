@@ -80,16 +80,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF8),
       body: SafeArea(
-        child: Center(
+        // Content naik ke atas sikit: 0 = tengah, -1 = paling atas
+        child: Align(
+          alignment: const Alignment(0, -0.6),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Image.asset(
                   'assets/logo.png',
-                  width: 320,
-                  height: 420,
+                  width: 290,
                   fit: BoxFit.contain,
                 ),
                 const SizedBox(height: 32),
@@ -131,48 +132,40 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: const Text('I already have an account'),
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
 
-                // Link: Sign in with Google
-                _googleLoading
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: green),
-                      )
-                    : InkWell(
-                        onTap: _signInWithGoogle,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'or\n ',
-                                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                              ),
-                              const Text(
-                                'G',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF4285F4),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'Sign in with Google',
-                                style: TextStyle(
-                                  color: Color(0xFF2563EB),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                Text(
+                  'or',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
+                ),
+                const SizedBox(height: 12),
+
+                // Button: Sign in with Google
+                SizedBox(
+                  height: 48,
+                  child: _googleLoading
+                      ? const Center(
+                          child: SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: green),
+                          ),
+                        )
+                      : Semantics(
+                          button: true,
+                          label: 'Sign in with Google',
+                          child: GestureDetector(
+                            onTap: _signInWithGoogle,
+                            child: Image.asset(
+                              'assets/images/google_signin.png',
+                              height: 48,
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.high,
+                              excludeFromSemantics: true,
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ],
             ),
           ),
