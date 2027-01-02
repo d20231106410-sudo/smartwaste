@@ -1,0 +1,61 @@
+name: Build APK
+
+# Build APK di GitHub supaya laptop tak perlu build.
+# Muat turun: tab Actions > run terbaru > Artifacts > smartwaste-apk
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      # Guna debug.keystore dari laptop supaya SHA-1 sama dengan Firebase
+      # (perlu untuk Google Sign-In). Simpan sebagai secret DEBUG_KEYSTORE.
+      - name: Signing key
+        env:
+          DEBUG_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+          else
+            echo "::warning::Secret DEBUG_KEYSTORE belum ada. APK boleh install, tapi Google Sign-In tak akan jalan."
+          fi
+
+      - name: Build
+        run: flutter build apk --release --target-platform android-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartwaste-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
