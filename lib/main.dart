@@ -56,7 +56,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _googleLoading = true);
     try {
       final user = await GoogleAuthService.instance.signIn();
-      if (user == null || !mounted) return; // user cancel
+      if (!mounted) return;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 10),
+            content: Text(
+              'Google sign-in not completed. (${GoogleAuthService.instance.lastError})',
+            ),
+          ),
+        );
+        return;
+      }
 
       Navigator.pushReplacement(
         context,
@@ -66,8 +77,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       debugPrint('Google sign-in error: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to sign in with Google. Please check your internet and try again.'),
+        SnackBar(
+          duration: const Duration(seconds: 10),
+          content: Text('Unable to sign in with Google. ($e)'),
         ),
       );
     } finally {

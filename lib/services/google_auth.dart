@@ -12,6 +12,7 @@ class GoogleAuthService {
 
   bool _initialized = false;
   GoogleSignInAccount? account;
+  String? lastError;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -27,12 +28,17 @@ class GoogleAuthService {
   }
 
   Future<User?> signIn() async {
+    lastError = null;
     await init();
 
     final GoogleSignInAccount googleUser;
     try {
       googleUser = await GoogleSignIn.instance.authenticate();
     } on GoogleSignInException catch (e) {
+      // Android juga pulangkan "canceled" bila setup (SHA-1) salah,
+      // jadi simpan sebab sebenar untuk dipaparkan.
+      lastError = '${e.code.name}: ${e.description ?? 'no details'}';
+      debugPrint('Google sign-in: $lastError');
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
     }

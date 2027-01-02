@@ -47,12 +47,28 @@ jobs:
           if [ -n "$DEBUG_KEYSTORE" ]; then
             mkdir -p ~/.android
             echo "$DEBUG_KEYSTORE" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+            # Paksa Gradle guna folder ni (runner set XDG_CONFIG_HOME, jadi Gradle boleh cari di tempat lain)
+            echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
           else
             echo "::warning::Secret DEBUG_KEYSTORE belum ada. APK boleh install, tapi Google Sign-In tak akan jalan."
           fi
 
       - name: Build
         run: flutter build apk --release --target-platform android-arm64
+
+      # SHA-1 APK mesti sama dengan debug.keystore (dan Firebase). Kalau lain, build gagal.
+      - name: Check APK SHA-1
+        run: |
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          GOT=$("$SIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i 'SHA-1 digest' | head -1 | awk '{print $NF}')
+          echo "::notice::SHA-1 APK: $GOT"
+          if [ -f ~/.android/debug.keystore ]; then
+            WANT=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep 'SHA1:' | head -1 | awk '{print $NF}' | tr -d ':' | tr 'A-F' 'a-f')
+            if [ "$GOT" != "$WANT" ]; then
+              echo "::error::APK guna key lain. Patut: $WANT"
+              exit 1
+            fi
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
